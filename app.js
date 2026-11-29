@@ -684,16 +684,31 @@ case 'generateImage':
         const modelNameGen = genProvSnap.data().model || (params.provider === 'openai' ? 'gpt-4o' : params.provider === 'claude' ? 'claude-3-5-sonnet-20241022' : 'gemini-3.8-flash');
 
         // PERBAIKAN: Menambahkan instruksi sistem agar SOAL dan JAWABAN selalu dipisah
-        let extraPrompt = "";
+       let extraPrompt = "";
         if (['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'program_remedial', 'program_pengayaan', 'lkpd'].includes(params.type)) {
-          extraPrompt = "PENTING: Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.";
+          extraPrompt = "PENTING: Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Untuk soal pilihan ganda, tuliskan setiap pilihan jawaban (A., B., C., D.) pada baris terpisah. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.";
+          
+          if (params.bentuk_soal === 'Campuran') {
+            extraPrompt += "\nWAJIB: Karena bentuk soal adalah CAMPURAN, bagi soal ke dalam beberapa bagian secara proporsional sesuai total jumlah soal, yaitu: Bagian A (Pilihan Ganda), Bagian B (Isian Singkat), dan Bagian C (Uraian).";
+          } else if (params.bentuk_soal) {
+            extraPrompt += `\nWAJIB: Buat seluruh soal dalam bentuk ${params.bentuk_soal}.`;
+          }
         }
+
+        const detailTambahan = [
+          params.jumlah_soal ? `Jumlah Soal: ${params.jumlah_soal} butir` : '',
+          params.bentuk_soal ? `Bentuk Soal: ${params.bentuk_soal}` : '',
+          params.duration ? `Alokasi Waktu: ${params.duration}` : '',
+          params.curriculum ? `Kurikulum: ${params.curriculum}` : '',
+          params.year ? `Tahun Ajaran: ${params.year}` : '',
+          params.semester ? `Semester: ${params.semester}` : ''
+        ].filter(Boolean).join('\n');
 
         const promptText = `Anda adalah asisten AI profesional untuk guru di Indonesia. Buat draf ${params.type.replace(/_/g, ' ')}.
 Mata Pelajaran: ${params.subject || '-'}
 Fase/Kelas: ${params.level || '-'}
 Topik: ${params.topic || '-'}
-Konteks/Referensi: ${params.reference || '-'}
+${detailTambahan ? detailTambahan + '\n' : ''}Konteks/Referensi: ${params.reference || '-'}
 Instruksi Khusus: ${params.instructions || '-'}
 ${extraPrompt}
 Berikan hasil langsung berupa isi dokumen yang terstruktur, rapi, dan siap digunakan tanpa basa-basi atau kalimat pembuka/penutup.`;
@@ -2211,7 +2226,8 @@ async function exportDocument(format) {
         });
     };
 
-    for (let row of rows) {
+    for (let i = 0; i < rows.length; i++) {
+      let row = rows[i];
       let tRow = row.trim();
       
       if (tRow === '---' || tRow === '***' || tRow === '___' || tRow.startsWith('$')) continue;
@@ -2375,6 +2391,74 @@ async function exportDocument(format) {
                 inKvTable = false;
             }
         }
+
+     
+            // --- PENATA OTOMATIS OPSI PILIHAN GANDA (A, B, C, D, E) ---
+        let mcStart = cleanRow.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
+        if (mcStart && mcStart[1].toUpperCase() === 'A') {
+          let mcItems = [{ label: mcStart[1].toUpperCase() + '.', text: mcStart[2].trim() }];
+          let nextIdx = i + 1;
+          const expectedLetters = ['B', 'C', 'D', 'E'];
+          let expPos = 0;
+
+          while (nextIdx < rows.length && expPos < expectedLetters.length) {
+            let nextClean = rows[nextIdx].trim().replace(/^([#>\s]+)/g, '').trim();
+            if (nextClean === '') { nextIdx++; continue; }
+            let nextMatch = nextClean.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
+            if (nextMatch && nextMatch[1].toUpperCase() === expectedLetters[expPos]) {
+              let optText = nextMatch[2].trim()
+                .replace(/\\times/gi, '×').replace(/\\div/gi, '÷')
+                .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2')
+                .replace(/[\$\\]/g, '');
+              mcItems.push({ label: nextMatch[1].toUpperCase() + '.', text: optText });
+              expPos++;
+              nextIdx++;
+            } else {
+              break;
+            }
+          }
+
+          // Hanya dianggap pilihan ganda jika minimal ada A dan B berurutan
+          if (mcItems.length >= 2) {
+            const maxLen = Math.max(...mcItems.map(item => item.text.replace(/\*\*/g, '').length));
+            let cols = 1;
+            if (maxLen <= 18 && mcItems.length <= 4) cols = mcItems.length; // 1 baris sejajar (A B C D)
+            else if (maxLen <= 42) cols = 2;                                // 2 kolom (A B / C D)
+            else cols = 1;                                                  // 1 kolom ke bawah
+
+           if (cols === 1) {
+              mcItems.forEach(item => {
+                let txt = formatMarkdown(escapeHTML(item.text));
+                // Menjorok 28px agar sejajar dengan awal teks soal
+                htmlRows.push(`<div style="margin-left: 48px; text-indent: -20px; margin-bottom: 3px; text-align: justify; font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.4;">${item.label}&nbsp;${txt}</div>`);
+              });
+            } else {
+              // Sisakan 5% di kiri untuk jarak nomor soal, sisanya 95% dibagi rata ke kolom opsi
+              const colWidth = Math.floor(95 / cols);
+              let mcHtml = `<table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border: none !important; border-collapse: collapse; margin-top: 2px; margin-bottom: 10px; page-break-inside: avoid;">`;
+              for (let r = 0; r < mcItems.length; r += cols) {
+                mcHtml += `<tr><td width="5%" style="width: 5%; border: none !important; padding: 0;">&nbsp;</td>`;
+                for (let c = 0; c < cols; c++) {
+                  let item = mcItems[r + c];
+                  if (item) {
+                    let txt = formatMarkdown(escapeHTML(item.text));
+                    mcHtml += `<td width="${colWidth}%" style="width: ${colWidth}%; border: none !important; padding: 2px 8px 2px 0; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top; text-align: left; line-height: 1.4;">${item.label}&nbsp;${txt}</td>`;
+                  } else {
+                    mcHtml += `<td width="${colWidth}%" style="width: ${colWidth}%; border: none !important; padding: 2px 8px 2px 0;">&nbsp;</td>`;
+                  }
+                }
+                mcHtml += `</tr>`;
+              }
+              mcHtml += `</table>`;
+              htmlRows.push(mcHtml);
+            }
+
+            i = nextIdx - 1;
+            contentCounter++;
+            continue;
+          }
+        }
+
 
         let listMatch = cleanRow.match(/^([0-9]+\. |[a-z][\.\)] |\- |\* )/i);
         let cleanUpper = cleanTextForMatch.toUpperCase();
