@@ -684,7 +684,7 @@ case 'generateImage':
         const modelNameGen = genProvSnap.data().model || (params.provider === 'openai' ? 'gpt-4o' : params.provider === 'claude' ? 'claude-3-5-sonnet-20241022' : 'gemini-3.8-flash');
 
         // PERBAIKAN: Menambahkan instruksi sistem agar SOAL dan JAWABAN selalu dipisah
-       let extraPrompt = "";
+        let extraPrompt = "";
         if (['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'program_remedial', 'program_pengayaan', 'lkpd'].includes(params.type)) {
           extraPrompt = "PENTING: Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Untuk soal pilihan ganda, tuliskan setiap pilihan jawaban (A., B., C., D.) pada baris terpisah. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.";
           
@@ -1068,9 +1068,6 @@ async function logout() {
  * KELOMPOK ANTARMUKA UTAMA & NAVIGASI (F22 - F28)
  * Deskripsi: Merender kerangka tata letak utama (bilah sisi, header), 
  *            mengatur ikon pengguna, dan mengontrol pindah halaman.
- * ========================================================================== */
-/* ==========================================================================
- * KELOMPOK ANTARMUKA UTAMA & NAVIGASI (F22 - F28)
  * ========================================================================== */
 function navItem(route, text, icon, extra = '') {
   return `<button type="button" class="nav-item" data-action="navigate" data-route="${route}" ${extra}>
@@ -1860,6 +1857,7 @@ async function generate(form) {
            // Tempel potongan teks secara langsung (*live*)
            editorArea.value += chunk;
            editorArea.scrollTop = editorArea.scrollHeight; // Auto scroll ke bawah
+           updateEditorStats();
         }
     });
 
@@ -1872,6 +1870,7 @@ async function generate(form) {
     saveBtn.disabled = false;
     document.querySelectorAll('[data-action="export"]').forEach(btn => btn.disabled = false);
     if (statusLabel) statusLabel.textContent = `Tersimpan otomatis · revisi 1`;
+    updateEditorStats();
     
     EduNotify.toast(`Selesai! Saldo dipotong ${tokenCost} token.`);
 
@@ -1880,6 +1879,7 @@ async function generate(form) {
     saveBtn.disabled = false;
     document.querySelectorAll('[data-action="export"]').forEach(btn => btn.disabled = false);
     if (statusLabel) statusLabel.textContent = `Terjadi kesalahan.`;
+    updateEditorStats();
     window.Swal.fire('Koneksi Terputus', error.message, 'error');
   }
 }
@@ -1939,6 +1939,7 @@ async function refineSelectedText() {
      state.editor.text = editorArea.value;
      state.dirty = true;
      document.getElementById('editor-status').textContent = 'Perubahan belum disimpan';
+     updateEditorStats();
      
      // 4. Sembunyikan tombol setelah selesai
      document.getElementById('btn-refine-ai').style.display = 'none';
@@ -2392,8 +2393,7 @@ async function exportDocument(format) {
             }
         }
 
-     
-            // --- PENATA OTOMATIS OPSI PILIHAN GANDA (A, B, C, D, E) ---
+        // --- PENATA OTOMATIS OPSI PILIHAN GANDA (A, B, C, D, E) ---
         let mcStart = cleanRow.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
         if (mcStart && mcStart[1].toUpperCase() === 'A') {
           let mcItems = [{ label: mcStart[1].toUpperCase() + '.', text: mcStart[2].trim() }];
@@ -2418,22 +2418,19 @@ async function exportDocument(format) {
             }
           }
 
-          // Hanya dianggap pilihan ganda jika minimal ada A dan B berurutan
           if (mcItems.length >= 2) {
             const maxLen = Math.max(...mcItems.map(item => item.text.replace(/\*\*/g, '').length));
             let cols = 1;
-            if (maxLen <= 18 && mcItems.length <= 4) cols = mcItems.length; // 1 baris sejajar (A B C D)
-            else if (maxLen <= 42) cols = 2;                                // 2 kolom (A B / C D)
-            else cols = 1;                                                  // 1 kolom ke bawah
+            if (maxLen <= 18 && mcItems.length <= 4) cols = mcItems.length;
+            else if (maxLen <= 42) cols = 2;
+            else cols = 1;
 
-           if (cols === 1) {
+            if (cols === 1) {
               mcItems.forEach(item => {
                 let txt = formatMarkdown(escapeHTML(item.text));
-                // Menjorok 28px agar sejajar dengan awal teks soal
                 htmlRows.push(`<div style="margin-left: 48px; text-indent: -20px; margin-bottom: 3px; text-align: justify; font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.4;">${item.label}&nbsp;${txt}</div>`);
               });
             } else {
-              // Sisakan 5% di kiri untuk jarak nomor soal, sisanya 95% dibagi rata ke kolom opsi
               const colWidth = Math.floor(95 / cols);
               let mcHtml = `<table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border: none !important; border-collapse: collapse; margin-top: 2px; margin-bottom: 10px; page-break-inside: avoid;">`;
               for (let r = 0; r < mcItems.length; r += cols) {
@@ -2458,7 +2455,6 @@ async function exportDocument(format) {
             continue;
           }
         }
-
 
         let listMatch = cleanRow.match(/^([0-9]+\. |[a-z][\.\)] |\- |\* )/i);
         let cleanUpper = cleanTextForMatch.toUpperCase();
@@ -4160,7 +4156,7 @@ async function init() {
     event.preventDefault(); event.returnValue = '';
   });
   
-renderLogin();
+  renderLogin();
   if (!state.token) return;
 
   await auth.authStateReady();
