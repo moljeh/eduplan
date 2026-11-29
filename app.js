@@ -704,12 +704,15 @@ case 'generateImage':
           params.semester ? `Semester: ${params.semester}` : ''
         ].filter(Boolean).join('\n');
 
+       const svgInstruction = `ILUSTRASI VISUAL (SEMUA MAPEL): Jika soal atau materi memerlukan gambar, diagram, bangun datar/ruang, pecahan, grafik, rangkaian listrik, siklus IPA, peta sederhana, atau ilustrasi benda, LANGSUNG sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">...</svg> yang rapi, jelas, berlatar belakang putih, dan memiliki label teks yang mudah dibaca tepat di posisi yang dibutuhkan. JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`;
+
         const promptText = `Anda adalah asisten AI profesional untuk guru di Indonesia. Buat draf ${params.type.replace(/_/g, ' ')}.
 Mata Pelajaran: ${params.subject || '-'}
 Fase/Kelas: ${params.level || '-'}
 Topik: ${params.topic || '-'}
 ${detailTambahan ? detailTambahan + '\n' : ''}Konteks/Referensi: ${params.reference || '-'}
 Instruksi Khusus: ${params.instructions || '-'}
+${svgInstruction}
 ${extraPrompt}
 Berikan hasil langsung berupa isi dokumen yang terstruktur, rapi, dan siap digunakan tanpa basa-basi atau kalimat pembuka/penutup.`;
 
@@ -2114,6 +2117,96 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+
+
+async function svgToPngDataUrl(svgString) {
+  return new Promise((resolve) => {
+    try {
+      let cleanSvg = svgString.trim();
+      if (!cleanSvg.includes('xmlns=')) {
+        cleanSvg = cleanSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+      // Amankan karakter '&' yang tidak ter-escape di dalam teks SVG agar tidak gagal render
+      cleanSvg = cleanSvg.replace(/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[\da-f]+;)/gi, '&amp;');
+
+      const vbMatch = cleanSvg.match(/viewBox=["']?\s*[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)/i);
+      const wMatch = cleanSvg.match(/\bwidth=["']?(\d+)/i);
+      const hMatch = cleanSvg.match(/\bheight=["']?(\d+)/i);
+      const width = wMatch ? Math.min(Math.max(Number(wMatch[1]), 120), 520) : (vbMatch ? Math.min(Math.max(Number(vbMatch[1]), 120), 520) : 320);
+      const height = hMatch ? Math.min(Math.max(Number(hMatch[1]), 80), 420) : (vbMatch ? Math.min(Math.max(Number(vbMatch[2]), 80), 420) : 200);
+
+      const svgBlob = new Blob([cleanSvg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width * 2;
+        canvas.height = height * 2;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve({ src: canvas.toDataURL('image/png'), width, height });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      };
+      img.src = url;
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+function buildWordMhtml(htmlString) {
+  const boundary = '----=_NextPart_EDUPLAN_DOC';
+  const parts = [];
+  let imgIndex = 0;
+
+  // Ubah semua gambar Base64 (ilustrasi SVG & logo) menjadi lampiran MIME resmi Word
+  const mhtmlHtml = htmlString.replace(
+    /src=["']data:image\/(png|jpeg|jpg|gif|webp);base64,([^"']+)["']/gi,
+    (match, ext, base64Data) => {
+      const cleanExt = ext.toLowerCase() === 'jpg' ? 'jpeg' : ext.toLowerCase();
+      const location = `file:///C:/eduplan/img_${imgIndex++}.${cleanExt}`;
+      const wrappedBase64 = base64Data.replace(/\s+/g, '').replace(/(.{76})/g, '$1\r\n');
+      parts.push(
+        `--${boundary}\r\n` +
+        `Content-Location: ${location}\r\n` +
+        `Content-Transfer-Encoding: base64\r\n` +
+        `Content-Type: image/${cleanExt}\r\n\r\n` +
+        `${wrappedBase64}\r\n`
+      );
+      return `src="${location}"`;
+    }
+  );
+
+  // Encode HTML dengan Base64 UTF-8 agar simbol matematika (×, ÷, √, ², ³) tidak rusak di Word
+  const utf8Bytes = new TextEncoder().encode(mhtmlHtml);
+  let binary = '';
+  for (let i = 0; i < utf8Bytes.length; i++) {
+    binary += String.fromCharCode(utf8Bytes[i]);
+  }
+  const htmlBase64 = btoa(binary).replace(/(.{76})/g, '$1\r\n');
+
+  return (
+    `MIME-Version: 1.0\r\n` +
+    `Content-Type: multipart/related; boundary="${boundary}"\r\n\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Location: file:///C:/eduplan/document.html\r\n` +
+    `Content-Transfer-Encoding: base64\r\n` +
+    `Content-Type: text/html; charset="utf-8"\r\n\r\n` +
+    `${htmlBase64}\r\n` +
+    parts.join('') +
+    `--${boundary}--\r\n`
+  );
+}
+
+
+
+
 /* -----------------------------------------------------------------
  * F41 | exportDocument (Optimasi Ekspor - Rapi Layaknya Google Docs)
  * ----------------------------------------------------------------- */
@@ -2170,10 +2263,17 @@ async function exportDocument(format) {
     let logoLeftHtml = '';
     let logoRightHtml = '';
 
+   
+   const isPdf = format === 'pdf';
+    const tdBorder = isPdf
+      ? 'border: none;'
+      : 'border: none; border-bottom: 4.5pt double black; mso-border-bottom-alt: thick-thin-small-gap black 4.5pt;';
+    const tdPadBottom = isPdf ? '6px' : '8px';
+
     if (logoLeftUrl) {
       textWidth -= 15; 
       logoLeftHtml = `
-        <td width="15%" style="width: 15%; text-align: center; vertical-align: middle; border: none; padding: 0;">
+        <td width="15%" style="width: 15%; text-align: center; vertical-align: middle; ${tdBorder} padding: 0 0 ${tdPadBottom} 0;">
           <img src="${logoLeftUrl}" width="90" height="90" alt="Logo Kiri" style="width: 90px; height: 90px; object-fit: contain; display: block; margin: 0 auto;">
         </td>`;
     }
@@ -2181,33 +2281,57 @@ async function exportDocument(format) {
     if (logoRightUrl) {
       textWidth -= 15; 
       logoRightHtml = `
-        <td width="15%" style="width: 15%; text-align: center; vertical-align: middle; border: none; padding: 0;">
+        <td width="15%" style="width: 15%; text-align: center; vertical-align: middle; ${tdBorder} padding: 0 0 ${tdPadBottom} 0;">
           <img src="${logoRightUrl}" width="90" height="90" alt="Logo Kanan" style="width: 90px; height: 90px; object-fit: contain; display: block; margin: 0 auto;">
         </td>`;
     }
 
+    const pdfKopLine = isPdf
+      ? `<div style="border-top: 3pt solid black; border-bottom: 1pt solid black; height: 2px; margin: 2px 0 16pt 0;"></div>`
+      : '';
+
     const kopSurat = `
-      <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; margin-bottom: 0px; border-collapse: collapse; border: none;">
+      <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; margin-top: 0; margin-bottom: ${isPdf ? '0' : '16pt'}; border-collapse: collapse; border: none;">
         <tr>
           ${logoLeftHtml}
-          <td width="${textWidth}%" style="width: ${textWidth}%; text-align: center !important; vertical-align: middle; border: none; line-height: 1.2; padding: 0 10px;">
-            <div style="text-align: center !important; font-size: 16pt; font-family: 'Times New Roman', Times, serif; font-weight: bold; text-transform: uppercase; margin: 0;">${schoolRegion}<br>${schoolName}</div>
-            <div style="text-align: center !important; font-size: 10pt; font-family: 'Times New Roman', Times, serif; margin-top: 4px; margin-bottom: 0;">Alamat : ${schoolAddress}<br>Kontak : ${schoolPhone}, E-mail : ${userEmail}</div>
+          <td width="${textWidth}%" align="center" style="width: ${textWidth}%; text-align: center !important; vertical-align: middle; ${tdBorder} line-height: 1.2; padding: 0 10px ${tdPadBottom} 10px;">
+            <p align="center" style="text-align: center !important; font-size: 16pt; font-family: 'Times New Roman', Times, serif; font-weight: bold; text-transform: uppercase; margin: 0;">${schoolRegion}<br>${schoolName}</p>
+            <p align="center" style="text-align: center !important; font-size: 10pt; font-family: 'Times New Roman', Times, serif; margin-top: 4px; margin-bottom: 0;">Alamat : ${schoolAddress}<br>Kontak : ${schoolPhone}, E-mail : ${userEmail}</p>
           </td>
           ${logoRightHtml}
         </tr>
       </table>
-      
-     <hr size="3" width="100%" color="black" style="border: 0; border-top: 3pt solid black; margin-top: 10px; margin-bottom: 2px;" />
-      <hr size="1" width="100%" color="black" style="border: 0; border-top: 1pt solid black; margin-top: 0; margin-bottom: 20px;" />
-      
-      <div style="text-align: center !important; margin-bottom: 20px;">
-        <h2 style="margin: 0 0 5px 0; font-size: 14pt; font-family: 'Times New Roman', Times, serif; text-transform: uppercase; font-weight: bold; text-align: center !important;">${escapeHTML(docTitle)}</h2>
-        <div style="text-align: center !important; font-size: 10pt; font-family: 'Times New Roman', Times, serif; color: #555; text-transform: uppercase; margin: 0;">DRAF UNTUK DITINJAU GURU</div>
-      </div>
-    `;
+      ${pdfKopLine}
 
-    const rows = rawText.split('\n');
+      <div align="center" style="text-align: center !important; margin-bottom: 20px;">
+        <h2 align="center" style="margin: 0 0 5px 0; font-size: 14pt; font-family: 'Times New Roman', Times, serif; text-transform: uppercase; font-weight: bold; text-align: center !important;">${escapeHTML(docTitle)}</h2>
+        <p align="center" style="text-align: center !important; font-size: 10pt; font-family: 'Times New Roman', Times, serif; color: #555; text-transform: uppercase; margin: 0;">DRAF UNTUK DITINJAU GURU</p>
+      </div>
+    `; 
+	
+	// Ekstrak semua blok <svg>...</svg> agar tidak terpotong atau rusak oleh escapeHTML
+    const svgBlocks = [];
+    const normalizedText = rawText
+      .replace(/```(?:svg|xml|html)?\s*(<svg[\s\S]*?<\/svg>)\s*```/gi, '$1')
+      .replace(/<svg[\s\S]*?<\/svg>/gi, (match) => {
+        const idx = svgBlocks.length;
+        svgBlocks.push(match);
+        return `\n[[SVG_BLOCK_${idx}]]\n`;
+      });
+
+    // Untuk ekspor MS Word, ubah semua SVG menjadi gambar PNG Base64 agar tampil sempurna
+    const svgRendered = await Promise.all(svgBlocks.map(async (svgCode) => {
+      if (format === 'docx' || format === 'doc') {
+        const png = await svgToPngDataUrl(svgCode);
+        if (png) {
+          return `<div style="text-align: center; margin: 12px 0; page-break-inside: avoid;"><img src="${png.src}" width="${png.width}" height="${png.height}" style="max-width: 100%; height: auto; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px; background: #ffffff;"></div>`;
+        }
+      }
+      return `<div style="text-align: center; margin: 12px 0; page-break-inside: avoid;">${svgCode}</div>`;
+    }));
+
+    const rows = normalizedText.split('\n');
+	
     let htmlRows = [];
     let inTable = false;
     let isHeaderRow = true;
@@ -2230,6 +2354,16 @@ async function exportDocument(format) {
     for (let i = 0; i < rows.length; i++) {
       let row = rows[i];
       let tRow = row.trim();
+	  
+	  
+	  const svgPlaceholder = tRow.match(/^\[\[SVG_BLOCK_(\d+)\]\]$/);
+      if (svgPlaceholder) {
+        if (inTable) { htmlRows.push('</tbody></table>'); inTable = false; isHeaderRow = true; }
+        if (inKvTable) { htmlRows.push('</table></td></tr></table>'); inKvTable = false; }
+        htmlRows.push(svgRendered[Number(svgPlaceholder[1])] || '');
+        contentCounter++;
+        continue;
+      }
       
       if (tRow === '---' || tRow === '***' || tRow === '___' || tRow.startsWith('$')) continue;
 
@@ -2351,6 +2485,8 @@ async function exportDocument(format) {
         cleanRow = cleanRow.replace(/\\geq/gi, '≥'); 
         cleanRow = cleanRow.replace(/\\pm/gi, '±'); 
         cleanRow = cleanRow.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2');
+        cleanRow = cleanRow.replace(/\\sqrt\{([^}]+)\}/g, '√($1)');
+        cleanRow = cleanRow.replace(/\^2\b/g, '²').replace(/\^3\b/g, '³');
         cleanRow = cleanRow.replace(/[\$\\]/g, '');
 
         cleanRow = cleanRow.replace(/^([0-9]+\.|[a-z][\.\)]|\-|\*)\s*>\s*/i, '$1 ');
@@ -2409,6 +2545,8 @@ async function exportDocument(format) {
               let optText = nextMatch[2].trim()
                 .replace(/\\times/gi, '×').replace(/\\div/gi, '÷')
                 .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2')
+                .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+                .replace(/\^2\b/g, '²').replace(/\^3\b/g, '³')
                 .replace(/[\$\\]/g, '');
               mcItems.push({ label: nextMatch[1].toUpperCase() + '.', text: optText });
               expPos++;
@@ -2627,8 +2765,9 @@ const finalHTML = `
       return;
     }
 
-    if (format === 'docx' || format === 'doc') {
-      downloadBlob(new Blob([finalHTML], {type: 'application/msword;charset=utf-8'}), `${title}.doc`);
+if (format === 'docx' || format === 'doc') {
+      const mhtmlContent = buildWordMhtml(finalHTML);
+      downloadBlob(new Blob([mhtmlContent], {type: 'application/msword;charset=utf-8'}), `${title}.doc`);
     }
   }, 'Menyiapkan dokumen resmi...');
 }
