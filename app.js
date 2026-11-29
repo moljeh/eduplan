@@ -29,7 +29,7 @@ import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, incr
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
 
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updatePassword } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updatePassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBAOx9xheoXL_pzhpmQvGS5ZGwE3VSc0W8",
@@ -481,8 +481,11 @@ async function api(action, params = {}) {
         const activeProviders = provSnap.docs.map(d => d.data());
 
         const docsRefBoot = collection(db, "Documents");
-        const qDocsBoot = query(docsRefBoot, where("owner", "==", bootUserData.email));
+        const qDocsBoot = bootUserData.role === 'admin'
+          ? docsRefBoot
+          : query(docsRefBoot, where("owner", "==", bootUserData.email));
         const docsSnapBoot = await getDocs(qDocsBoot);
+		
         const userDocs = docsSnapBoot.docs.map(d => {
            const data = d.data();
            return { id: data.id, title: data.title, type: data.type, provider: data.provider, owner: data.owner, updated: data.updated, created: data.created, revision: data.revision, deleted: data.deleted || false, favorite: data.favorite || false };
@@ -784,10 +787,13 @@ Berikan hasil langsung berupa isi dokumen yang terstruktur, rapi, dan siap digun
         const updatedSnap = await getDoc(saveDocRef);
         return updatedSnap.data();
 
-       case 'listDocuments':
+     case 'listDocuments':
         const docsRef = collection(db, "Documents");
-        const qDocs = query(docsRef, where("owner", "==", state.user.email));
+        const qDocs = state.user.role === 'admin'
+          ? docsRef
+          : query(docsRef, where("owner", "==", state.user.email));
         const docsSnap = await getDocs(qDocs);
+		
         return docsSnap.docs.map(docSnap => {
           const data = docSnap.data();
           return { id: data.id, title: data.title, type: data.type, provider: data.provider, owner: data.owner, updated: data.updated, revision: data.revision, deleted: data.deleted || false, favorite: data.favorite || false };
@@ -870,20 +876,9 @@ case 'updateProfile':
         });
         return true;
 
-      case 'logout':
+     case 'logout':
+        await signOut(auth);
         return true;
-		
-		
-		case 'saveProfile':
-        const profileRef = doc(db, "Users", state.token);
-        await setDoc(profileRef, {
-          name: params.name,
-          school: params.school
-        }, { merge: true });
-        const updatedProfileSnap = await getDoc(profileRef);
-        return updatedProfileSnap.data();
-		
-		
 
       default:
         throw new Error("Tindakan tidak dapat diproses oleh sistem saat ini.");
@@ -1159,12 +1154,12 @@ function renderShell() {
       <div class="content" id="content" tabindex="-1" style="flex: 1;"></div>
       
       <div style="margin-top: auto; padding-top: 48px;">
-        <footer style="padding: 24px 32px; border-top: 1px solid rgba(128, 128, 128, 0.15); background-color: rgba(128, 128, 128, 0.02); color: var(--muted-color, #64748b); font-size: 0.85rem;">
+        <footer style="padding: 24px 32px; border-top: 1px solid rgba(128, 128, 128, 0.15); background-color: rgba(128, 128, 128, 0.02); color: var(--muted, #64748b) ; font-size: 0.85rem;">
           <div style="display: flex; flex-wrap: wrap; justify-content: center; align-items: center; max-width: 1200px; margin: 0 auto; gap: 28px;">
             
             <div style="display: flex; align-items: center; gap: 10px;">
                <span style="display: inline-block; width: 8px; height: 8px; background-color: #10b981; border-radius: 50%; box-shadow: 0 0 8px rgba(16, 185, 129, 0.4);" title="Sistem Aktif"></span>
-               <span style="font-weight: 600; color: var(--text-color, #1e293b); letter-spacing: 0.3px;">EduPlan AI</span>
+               <span style="font-weight: 600; color: var(--text, #1e293b); letter-spacing: 0.3px;">EduPlan AI</span>
                <span>&copy; ${new Date().getFullYear()}</span>
             </div>
             
@@ -1173,7 +1168,7 @@ function renderShell() {
                
                <span style="display: flex; align-items: center; gap: 6px;">
                  Dikembangkan oleh 
-                 <a href="https://www.tiktok.com/@putramadasa" target="_blank" rel="noopener noreferrer" style="color: var(--primary-color, #4f46e5); text-decoration: none; font-weight: 600; display: flex; align-items: center; gap: 4px; transition: opacity 0.2s;">
+                 <a href="https://www.tiktok.com/@putramadasa" target="_blank" rel="noopener noreferrer" style="color: var(--primary, #4f46e5); text-decoration: none; font-weight: 600; display: flex; align-items: center; gap: 4px; transition: opacity 0.2s;">
                    Tim EduPlan AI
                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 1px;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                  </a>
@@ -1363,8 +1358,7 @@ function renderDashboard() {
     <div class="notice">Verifikasi CP, regulasi, perhitungan, dan kalender pendidikan sebelum dipakai. Hindari memasukkan data pribadi siswa ke layanan AI.</div>
   </div>`;
 
-  // Panggil fungsi untuk mengambil data pengguna secara realtime
-  fetchDashboardUserCount();
+
 }
 
 
@@ -1517,30 +1511,7 @@ customClass: {
   }
 };
 
-// Fungsi baru untuk mengambil total pengguna di Dashboard
-// Fungsi baru untuk mengambil total pengguna di Dashboard
-async function fetchDashboardUserCount() {
-  try {
-    const usersSnap = await getDocs(collection(db, 'Users'));
-    let activeCount = 0;
-    usersSnap.forEach(docSnap => {
-      if (docSnap.data().active) activeCount++;
-    });
-    
-    const badge = document.getElementById('dashboard-user-badge');
-    if (badge) {
-      // Ganti animasi loading menjadi ikon "Users" (Orang) statis
-      badge.innerHTML = `
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg> 
-        ${activeCount} GURU
-      `;
-    }
-  } catch (error) {
-    console.warn("Gagal memuat jumlah pengguna:", error);
-    const badge = document.getElementById('dashboard-user-badge');
-    if (badge) badge.style.display = 'none'; // Sembunyikan jika error agar tetap bersih
-  }
-}
+
 
 function renderCategory(key) {
   const category = state.catalog[key];
@@ -4105,8 +4076,14 @@ async function init() {
     event.preventDefault(); event.returnValue = '';
   });
   
-  renderLogin();
+renderLogin();
   if (!state.token) return;
+
+  await auth.authStateReady();
+  if (!auth.currentUser) {
+    clearSession();
+    return;
+  }
   
   await run(async () => {
     applyBoot(await api('boot'));
