@@ -872,6 +872,18 @@ case 'updateProfile':
 
       case 'logout':
         return true;
+		
+		
+		case 'saveProfile':
+        const profileRef = doc(db, "Users", state.token);
+        await setDoc(profileRef, {
+          name: params.name,
+          school: params.school
+        }, { merge: true });
+        const updatedProfileSnap = await getDoc(profileRef);
+        return updatedProfileSnap.data();
+		
+		
 
       default:
         throw new Error("Tindakan tidak dapat diproses oleh sistem saat ini.");
