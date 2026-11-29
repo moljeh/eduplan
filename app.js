@@ -2976,8 +2976,14 @@ async function renderUsers() {
   $('#content').innerHTML = `<div style="padding: 40px; text-align: center; color: #666;">Sedang memuat data pengguna...</div>`;
   setRoute('users', 'Manajemen pengguna');
 
-  try {
-    const usersSnap = await getDocs(collection(db, 'Users'));
+ try {
+    const [usersSnap, settingsSnap] = await Promise.all([
+      getDocs(collection(db, 'Users')),
+      getDoc(doc(db, 'Settings', 'global'))
+    ]);
+    const globalQuota = settingsSnap.exists() && settingsSnap.data().dailyLimit !== undefined
+      ? Number(settingsSnap.data().dailyLimit)
+      : 20;
     let tableRows = '';
     let no = 1;
     
@@ -3001,7 +3007,7 @@ async function renderUsers() {
         ? '<span style="background: #e0e7ff; color: #4f46e5; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: bold;">Admin</span>' 
         : '<span style="background: #f3f4f6; color: #4b5563; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: bold;">Guru</span>';
       
-      const quota = u.dailyQuota !== undefined ? u.dailyQuota : 20; 
+     const quota = globalQuota;
       const token = u.tokenBalance || 0;
       const statusBadge = badge(u.active ? 'Aktif' : 'Nonaktif', u.active ? 'badge-success' : 'badge-danger');
       
@@ -3089,6 +3095,35 @@ async function renderUsers() {
           ${check('active', 'Akun aktif', true)}
           <div class="row"><button class="btn btn-primary" type="submit">Simpan akun</button>${button('Batal / Bersihkan Form', 'new-user', '', 'btn-outline')}</div>
         </form>
+		
+		
+		
+		<!-- KIRIM KUOTA GRATIS KE SEMUA PENGGUNA -->
+        <div class="card" style="padding: 18px; margin-bottom: 4px;">
+          <h2 style="margin-bottom: 6px;">Kirim Kuota Gratis ke Semua Pengguna</h2>
+          <p class="muted" style="font-size: 0.85rem; margin-bottom: 14px;">
+            Token akan ditambahkan langsung ke saldo pengguna saat ini tanpa menghapus saldo yang sudah ada.
+          </p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <input
+              type="text"
+              id="broadcast-token-amount"
+              placeholder="Contoh: 10.000"
+              oninput="const d = this.value.replace(/[^0-9]/g, ''); this.value = d ? Number(d).toLocaleString('id-ID') : '';"
+              style="flex: 1; min-width: 180px; margin: 0;"
+            >
+            <button
+              type="button"
+              class="btn btn-primary"
+              onclick="broadcastTokenToAllUsers('broadcast-token-amount')"
+              style="white-space: nowrap;"
+            >
+              ✦ Kirim ke Semua
+            </button>
+          </div>
+        </div>
+		
+		
 
         <!-- KARTU REKAP DATA -->
         <h2 style="margin-top: 10px; margin-bottom: 0;">Rekap Pengguna</h2>
@@ -3232,6 +3267,60 @@ window.topUpUserToken = async function(userEmail) {
     }
   }
 };
+
+
+
+
+window.broadcastTokenToAllUsers = async function(inputId = 'broadcast-token-amount') {
+  const inputEl = document.getElementById(inputId);
+  const rawNumber = Number(String(inputEl ? inputEl.value : '').replace(/\./g, ''));
+
+  if (isNaN(rawNumber) || rawNumber <= 0) {
+    EduNotify.toast('Masukkan jumlah token yang valid (lebih dari 0).', { type: 'warning' });
+    return;
+  }
+
+  const usersSnap = await getDocs(collection(db, 'Users'));
+  const totalTargets = usersSnap.size;
+
+  if (totalTargets === 0) {
+    EduNotify.toast('Belum ada pengguna terdaftar di database.', { type: 'info' });
+    return;
+  }
+
+  const accepted = await EduNotify.ask({
+    title: 'Kirim kuota ke semua pengguna?',
+    message: `Sebanyak ${rawNumber.toLocaleString('id-ID')} token akan DITAMBAHKAN ke saldo saat ini milik ${totalTargets} pengguna terdaftar.`,
+    confirmText: 'Ya, Kirim Sekarang',
+    cancelText: 'Batal',
+    icon: '✦'
+  });
+
+  if (!accepted) return;
+
+  await run(async () => {
+    const batch = writeBatch(db);
+    usersSnap.forEach(docSnap => {
+      batch.update(docSnap.ref, {
+        tokenBalance: increment(rawNumber)
+      });
+    });
+    await batch.commit();
+
+    try {
+      await api('logActivity', {
+        action: 'Kirim Token Massal',
+        target: `+${rawNumber.toLocaleString('id-ID')} token ke ${totalTargets} pengguna`
+      });
+    } catch (_) {}
+
+    if (inputEl) inputEl.value = '';
+    await renderUsers();
+    showToast(`Berhasil menambah ${rawNumber.toLocaleString('id-ID')} token ke ${totalTargets} pengguna.`);
+  }, 'Mengirim kuota ke semua pengguna...');
+};
+
+
 
 async function checkQuotaBeforeGenerate(userEmail) {
   try {
