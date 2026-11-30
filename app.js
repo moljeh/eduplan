@@ -232,6 +232,16 @@ const escapeHTML = value => String(value == null ? '' : value).replace(/[&<>"']/
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
 const title = key => TITLES[key] || String(key || '').replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+
+const formatIndoDate = value => {
+  if (!value) return '';
+  const parts = String(value).split('-');
+  if (parts.length !== 3) return value;
+  const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+};
+
 const dateText = value => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('id-ID', {dateStyle: 'medium', timeStyle: 'short'});
@@ -741,10 +751,12 @@ if (params.bentuk_soal === 'Campuran') {
           extraPrompt = levelPedagogyInstruction;
         }
 
+       const formattedDocDate = params.doc_date ? formatIndoDate(params.doc_date) : '';
         const detailTambahan = [
           params.jumlah_soal ? `Jumlah Soal: ${params.jumlah_soal} butir` : '',
           params.bentuk_soal ? `Bentuk Soal: ${params.bentuk_soal}` : '',
           params.duration ? `Alokasi Waktu: ${params.duration}` : '',
+          formattedDocDate ? `Hari / Tanggal: ${formattedDocDate}` : '',
           params.curriculum ? `Kurikulum: ${params.curriculum}` : '',
           params.year ? `Tahun Ajaran: ${params.year}` : '',
           params.semester ? `Semester: ${params.semester}` : ''
@@ -885,8 +897,23 @@ Berikan hasil langsung berupa isi dokumen yang terstruktur, rapi, dan siap digun
         const readSnap = await getDoc(readRef);
         if (!readSnap.exists()) throw new Error("Dokumen tidak ditemukan di dalam sistem.");
         const readData = readSnap.data();
-        return {
-          doc: { id: readData.id, title: readData.title, type: readData.type, provider: readData.provider, owner: readData.owner, updated: readData.updated, revision: readData.revision, deleted: readData.deleted, favorite: readData.favorite },
+       
+	   return {
+          doc: {
+            id: readData.id,
+            title: readData.title,
+            type: readData.type,
+            provider: readData.provider,
+            owner: readData.owner,
+            subject: readData.subject || '',
+            level: readData.level || '',
+            duration: readData.duration || '',
+			doc_date: readData.doc_date || '',
+            updated: readData.updated,
+            revision: readData.revision,
+            deleted: readData.deleted,
+            favorite: readData.favorite
+          },
           text: readData.content
         };
 
@@ -1771,7 +1798,7 @@ function getFormConfig(type, providers) {
       break;
 
     /* ==================== 3. ASESMEN ==================== */
-    case 'bank_soal':
+   case 'bank_soal':
     case 'asesmen_sumatif':
     case 'asesmen_formatif':
     case 'asesmen_diagnostik':
@@ -1782,6 +1809,7 @@ function getFormConfig(type, providers) {
         ${field('jumlah_soal', 'Jumlah Soal', '', {type: 'number', max: 100, placeholder: 'Contoh: 10'})}
         ${selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
         ${field('duration', 'Alokasi Waktu Ujian', '', {max: 60, placeholder: 'Contoh: 60 Menit'})}
+        ${field('doc_date', 'Hari / Tanggal Ujian (opsional)', '', {type: 'date'})}
       `;
       textareas = `
         ${textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan / Ayat', getReferenceExample(type))}
@@ -2242,12 +2270,17 @@ async function generate(form) {
   // 2. Buat Draf Dokumen Kosong di Database terlebih dahulu
   const newDocRef = doc(collection(db, "Documents"));
   const newDocId = newDocRef.id;
-  const docData = {
+  
+const docData = {
       id: newDocId,
       owner: userIdentifier,
-      title: `Draf ${params.type.replace(/_/g, ' ')} - ${params.topic || 'Baru'}`,
+      title: `Draf ${params.type.replace(/_/g, ' ')} -${params.topic || 'Baru'}`,
       type: params.type,
       provider: params.provider || 'gemini',
+     subject: params.subject || '',
+      level: params.level || '',
+      duration: params.duration || '',
+      doc_date: params.doc_date ? formatIndoDate(params.doc_date) : '',
       created: Date.now(),
       updated: Date.now(),
       revision: 1,
@@ -2255,6 +2288,7 @@ async function generate(form) {
       favorite: false,
       content: ""
   };
+  
   await setDoc(newDocRef, docData);
 
   // 3. Pindah Langsung ke Layar Editor
@@ -2716,8 +2750,16 @@ async function exportDocument(format) {
     const isExamDoc = ['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'lkpd'].includes(state.editor.doc.type);
     const cleanExamTitle = docTitle.replace(/^Draf\s+/i, '').trim();
 
-   const waktuMatch = rawText.match(/(?:Alokasi Waktu|Waktu)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
-    const waktuText = waktuMatch ? escapeHTML(waktuMatch[1].trim()) : '............ Menit';
+   const docMeta = state.editor.doc || {};
+    const kelasMatch = rawText.match(/(?:Kelas\s*\/\s*Fase|Fase\s*\/\s*Kelas|Kelas|Fase)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
+    const mapelMatch = rawText.match(/(?:Mata Pelajaran|Mapel)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
+    const waktuMatch = rawText.match(/(?:Alokasi Waktu|Waktu)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
+
+    const kelasText = docMeta.level ? escapeHTML(docMeta.level) : (kelasMatch ? escapeHTML(kelasMatch[1].trim()) : '........................................');
+    const mapelText = docMeta.subject ? escapeHTML(docMeta.subject) : (mapelMatch ? escapeHTML(mapelMatch[1].trim()) : '........................................');
+    const waktuText = docMeta.duration ? escapeHTML(docMeta.duration) : (waktuMatch ? escapeHTML(waktuMatch[1].trim()) : '............ Menit');
+	
+	const tanggalText = docMeta.doc_date ? escapeHTML(docMeta.doc_date) : '........................................';
 
     const examHeaderBlock = isExamDoc ? `
       <div align="center" style="text-align: center !important; margin-bottom: 12px;">
@@ -2735,7 +2777,7 @@ async function exportDocument(format) {
               <tr>
                 <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Kelas / Fase</td>
                 <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
-                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">........................................</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">${kelasText}</td>
               </tr>
               <tr>
                 <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Nomor Absen</td>
@@ -2745,16 +2787,16 @@ async function exportDocument(format) {
               <tr>
                 <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Mata Pelajaran</td>
                 <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
-                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">........................................</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">${mapelText}</td>
               </tr>
             </table>
           </td>
           <td width="50%" style="width: 50%; border: 1pt solid black; padding: 6px 8px; vertical-align: top;">
             <table width="100%" border="0" cellspacing="0" cellpadding="2" style="width: 100%; border: none; border-collapse: collapse; margin: 0;">
-              <tr>
+             <tr>
                 <td width="38%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Hari / Tanggal</td>
                 <td width="4%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
-                <td width="58%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">........................................</td>
+                <td width="58%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">${tanggalText}</td>
               </tr>
               <tr>
                 <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Waktu</td>
