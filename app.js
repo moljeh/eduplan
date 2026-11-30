@@ -732,6 +732,21 @@ case 'generate':
         } else {
           levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN: Sesuaikan kedalaman bahasa, kosakata, dan tingkat kognitif dengan jenjang "${levelStr || 'Umum'}" secara proporsional.`;
         }
+		
+		
+		const isEnglishElementaryBasic = /inggris|english/i.test(subjectStr) && /paud|tk|kelas\s*[123]\b|fase\s*a\b/i.test(levelStr);
+        if (isEnglishElementaryBasic) {
+          levelPedagogyInstruction += `
+ATURAN KHUSUS BAHASA INGGRIS KELAS 1–3 (SANGAT MUDAH):
+- Gunakan kalimat pertanyaan dalam Bahasa Indonesia yang sangat pendek dan sederhana.
+- Fokus HANYA pada materi dasar yang sangat mudah: berhitung angka (one, two, three...), terjemahan 1–2 kata (Inggris ke Indonesia atau sebaliknya), warna, sapaan (Good morning, Thank you), benda di kelas, buah, hewan, atau anggota tubuh.
+- Contoh bentuk soal yang WAJIB diikuti:
+  • "Bahasa Inggrisnya angka 5 adalah ..." (pilihan: Five / Four / Six)
+  • "Arti kata 'Book' adalah ..." (pilihan: Pensil / Buku / Meja)
+  • "Bahasa Inggrisnya 'Selamat pagi' adalah ..."
+  • "3 + 2 = ... (dalam Bahasa Inggris)"
+- DILARANG membuat paragraf bacaan panjang, dialog rumit, atau soal tata bahasa (grammar/tenses).`;
+        }
 
         const opsiPG = isLowerGrade ? '(A., B., C.)' : '(A., B., C., D.)';
 
@@ -797,14 +812,12 @@ const svgInstruction = isVisualHeavySubject
   8. LARANGAN TABEL & TEKS PANJANG DI SVG: DILARANG menggambar tabel (seperti tabel nilai tempat, tabel data, atau daftar kolom) dan DILARANG menulis kalimat keterangan panjang di dalam <svg> karena teks akan terpotong. Untuk tabel nilai tempat atau data, WAJIB gunakan tabel Markdown biasa (| Puluh Ribu | Ribuan | Ratusan | Puluhan | Satuan |). Teks di dalam <svg> hanya boleh berupa label singkat (maksimal 2 kata atau angka).
 - JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol standar (×, ÷, √).`
         
-		: `ILUSTRASI GAMBAR NYATA (SELEKTIF — GAYA BUKU PELAJARAN 2D):
-- Untuk mata pelajaran non-eksakta (PAI, PPKn, Bahasa Indonesia, Bahasa Inggris, IPS, atau kelas rendah), DILARANG menggunakan kode <svg> untuk menggambar manusia, hewan, atau adegan kegiatan.
-- Jika ada 1–2 butir soal yang benar-benar cocok menggunakan gambar (misalnya kegiatan tolong-menolong, sopan santun, ekspresi wajah, cuaca, atau benda sehari-hari), sisipkan gambar menggunakan format Markdown persis seperti ini:
-  ![Keterangan singkat dalam Bahasa Indonesia](https://image.pollinations.ai/prompt/DESKRIPSI_BAHASA_INGGRIS?width=480&height=280&nologo=true)
-- ATURAN URL GAMBAR:
-  1. Ganti DESKRIPSI_BAHASA_INGGRIS dengan deskripsi adegan yang jelas dalam Bahasa Inggris, pisahkan setiap kata dengan %20 (tanpa spasi dan tanpa tanda kurung), dan selalu akhiri dengan gaya buku anak/pelajaran.
-  2. Contoh benar: ![Siswa saling tolong-menolong](https://image.pollinations.ai/prompt/two%20indonesian%20elementary%20school%20students%20helping%20each%20other%20carry%20books%20in%20classroom%2C%20clean%202d%20textbook%20illustration%2C%20bright%20colors%2C%20white%20background?width=480&height=280&nologo=true)
-- Jika soal tidak membutuhkan gambar, jangan paksakan menyisipkan gambar.`;
+		: `ILUSTRASI 2D BERWARNA (SELEKTIF & ANTI-GAGAL):
+- DILARANG menggunakan URL gambar eksternal (seperti pollinations.ai) karena sering gagal dimuat saat dicetak.
+- Untuk mata pelajaran non-eksakta (Bahasa Inggris, Bahasa Indonesia, PPKn, PAI, IPS, atau kelas rendah), sisipkan <svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">...</svg> HANYA untuk benda/objek sederhana yang mudah digambar rapi (buah seperti apel/pisang/jeruk, bola, buku, pensil, jam, cuaca/matahari/awan, rambu lalu lintas, atau bendera).
+- Standar gambar <svg>: latar bingkai bersih (<rect x="4" y="4" width="312" height="172" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>), warna cerah harmonis (misal apel merah #ef4444 dengan daun hijau #22c55e dan tangkai cokelat #78350f), garis tepi tegas stroke="#1e293b" stroke-width="2", berada di area aman x=30..290 y=25..155.
+- DILARANG menggambar adegan manusia yang rumit dengan <svg>. Jika soal tidak membutuhkan gambar benda sederhana, buat soal teks saja tanpa gambar.
+- JANGAN membungkus <svg> dengan tanda backtick (\`\`\`).`;
 		
 
       const isAdminDoc = ['buku_tamu', 'buku_agenda', 'daftar_hadir', 'notulen_rapat', 'surat_tugas', 'surat_pemberitahuan', 'tata_tertib'].includes(params.type);
