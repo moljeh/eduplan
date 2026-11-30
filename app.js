@@ -730,8 +730,10 @@ case 'generate':
           extraPrompt = `PENTING: JANGAN menulis kop surat, JANGAN menulis ulang judul asesmen/mapel/fase/topik, dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetaknya otomatis. Langsung mulai dari 'PETUNJUK PENGERJAAN:' (maksimal 3 poin singkat) lalu 'BAGIAN A: PILIHAN GANDA'. Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Untuk soal pilihan ganda, tuliskan setiap pilihan jawaban ${opsiPG} pada baris terpisah. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.
 ${levelPedagogyInstruction}`;
           
-          if (params.bentuk_soal === 'Campuran') {
-            extraPrompt += "\nWAJIB: Karena bentuk soal adalah CAMPURAN, bagi soal ke dalam beberapa bagian secara proporsional sesuai total jumlah soal, yaitu: Bagian A (Pilihan Ganda), Bagian B (Isian Singkat), dan Bagian C (Uraian).";
+if (params.bentuk_soal === 'Campuran') {
+            extraPrompt += "\nWAJIB: Karena bentuk soal adalah CAMPURAN, bagi soal ke dalam 4 bagian secara proporsional sesuai total jumlah soal, yaitu: Bagian A (Pilihan Ganda), Bagian B (Menjodohkan), Bagian C (Isian Singkat), dan Bagian D (Uraian). Khusus Bagian B (Menjodohkan), tuliskan petunjuk singkat dan WAJIB gunakan format persis: '1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]' dengan urutan jawaban sebelah kanan diacak.";
+          } else if (params.bentuk_soal === 'Menjodohkan') {
+            extraPrompt += "\nWAJIB: Buat seluruh soal dalam bentuk MENJODOHKAN (tarik garis). Tuliskan petunjuk singkat (contoh: 'Pasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!'). Setiap baris pasangan WAJIB menggunakan format persis: '1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]' (contoh: '1. Kaca spion sepeda motor <==> a. cermin datar'). ACAK urutan jawaban di sebelah kanan agar tidak sejajar lurus dengan jawabannya, lalu tuliskan pasangan yang benar di bagian KUNCI JAWABAN di bawah.";
           } else if (params.bentuk_soal) {
             extraPrompt += `\nWAJIB: Buat seluruh soal dalam bentuk ${params.bentuk_soal}.`;
           }
@@ -1654,7 +1656,7 @@ function getFormConfig(type, providers) {
     case 'asesmen_sumatif':
     case 'asesmen_formatif':
     case 'asesmen_diagnostik':
-      grid = `${field('jumlah_soal', 'Jumlah Soal', '', {type: 'number', max: 100, placeholder: 'Contoh: 10'})}${selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Campuran'])}`;
+     grid = `${field('jumlah_soal', 'Jumlah Soal', '', {type: 'number', max: 100, placeholder: 'Contoh: 10'})}${selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}`;
       textareas = `${textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan', getReferenceExample(type))}${textarea('instructions', 'Level Kognitif / Format (Misal: Buat soal HOTS C4-C6)', 'Contoh: 10 soal pilihan ganda level HOTS beserta kunci jawaban.')}`;
       break;
     case 'prota':
@@ -2640,6 +2642,48 @@ async function exportDocument(format) {
                 inKvTable = false;
             }
         }
+
+
+// --- PENATA OTOMATIS SOAL MENJODOHKAN (TARIK GARIS) ---
+        let matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
+        if (matchRow) {
+          let matchItems = [{ left: matchRow[1].trim(), right: matchRow[2].trim() }];
+          let nextIdx = i + 1;
+
+          while (nextIdx < rows.length) {
+            let nextClean = rows[nextIdx].trim().replace(/^([#>\s]+)/g, '').trim();
+            if (nextClean === '') { nextIdx++; continue; }
+            let nextMatch = nextClean.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
+            if (nextMatch) {
+              matchItems.push({ left: nextMatch[1].trim(), right: nextMatch[2].trim() });
+              nextIdx++;
+            } else {
+              break;
+            }
+          }
+
+          let matchHtml = `<table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; table-layout: fixed; border: none !important; mso-border-alt: none; border-collapse: collapse; margin-top: 10px; margin-bottom: 18px;">`;
+          matchItems.forEach(item => {
+            let leftTxt = formatMarkdown(escapeHTML(item.left));
+            let rightTxt = formatMarkdown(escapeHTML(item.right));
+            matchHtml += `
+              <tr style="page-break-inside: avoid;">
+                <td width="38%" style="width: 38%; border: none !important; mso-border-alt: none; padding: 12px 8px 12px 18px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: middle; text-align: left; line-height: 1.4;">${leftTxt}</td>
+                <td width="4%" style="width: 4%; border: none !important; mso-border-alt: none; padding: 12px 0; font-size: 9pt; font-family: 'Times New Roman', Times, serif; vertical-align: middle; text-align: center; color: #000;">&#9632;</td>
+                <td width="20%" style="width: 20%; border: none !important; mso-border-alt: none; padding: 12px 0;">&nbsp;</td>
+                <td width="4%" style="width: 4%; border: none !important; mso-border-alt: none; padding: 12px 0; font-size: 9pt; font-family: 'Times New Roman', Times, serif; vertical-align: middle; text-align: center; color: #000;">&#9632;</td>
+                <td width="34%" style="width: 34%; border: none !important; mso-border-alt: none; padding: 12px 8px 12px 8px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: middle; text-align: left; line-height: 1.4;">${rightTxt}</td>
+              </tr>`;
+          });
+          matchHtml += `</table>`;
+          htmlRows.push(matchHtml);
+
+          i = nextIdx - 1;
+          contentCounter++;
+          continue;
+        }
+
+
 
         // --- PENATA OTOMATIS OPSI PILIHAN GANDA (A, B, C, D, E) ---
         let mcStart = cleanRow.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
