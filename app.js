@@ -758,7 +758,18 @@ if (params.bentuk_soal === 'Campuran') {
           ? `ILUSTRASI VISUAL SELEKTIF & RELEVAN: Sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">...</svg> HANYA pada butir soal atau bagian materi yang memang membutuhkan bantuan visual nyata (seperti pecahan, bangun datar/ruang, grafik, rangkaian listrik, diagram/bagan, atau sketsa benda yang dirujuk langsung oleh teks)—JANGAN memaksakan gambar pada setiap soal jika teksnya sudah jelas tanpa gambar. Pastikan SVG rapi, jelas, berlatar belakang putih (#fff), bergaya sketsa garis hitam-putih kontras tinggi (ramah cetak & fotokopi), dan memiliki label teks yang mudah dibaca. Kecuali diminta berwarna pada Instruksi Khusus, DILARANG menggunakan warna selain hitam (#000) dan putih (#fff), serta HINDARI membuat soal yang jawabannya bergantung pada perbedaan warna. KHUSUS BAGIAN YANG DIARSIR (PECAHAN/BANGUN): WAJIB gunakan pola arsiran garis miring <defs><pattern id="arsir1" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#000" stroke-width="1.5"/></pattern></defs> (gunakan id unik arsir1, arsir2, dst.). PENTING: Gambar setiap potongan/juring sebagai elemen <path> atau <rect> TERPISAH—JANGAN mengisi seluruh lingkaran dengan fill="url(#arsir1)"; beri fill="url(#arsir1)" HANYA pada potongan yang diarsir dan fill="#fff" pada potongan yang tidak diarsir agar jumlah bagian yang diarsir 100% sesuai dengan soal. JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`
           : `ILUSTRASI VISUAL (OPSIONAL & SELEKTIF): Tidak semua mata pelajaran atau soal memerlukan gambar. JANGAN menyisipkan <svg> kecuali benar-benar diperlukan oleh konteks soal/materi (misalnya tabel/bagan sederhana atau ilustrasi yang secara eksplisit dibutuhkan/diminta). Jika memang perlu membuat <svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">...</svg>, gunakan gaya sketsa garis hitam-putih kontras tinggi (#000 di atas #fff) yang ramah cetak & fotokopi tanpa blok warna penuh, dan JANGAN membungkusnya dengan backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`;
 
-        const promptText = `Anda adalah asisten AI profesional untuk guru di Indonesia. Buat draf ${params.type.replace(/_/g, ' ')}.
+      const isAdminDoc = ['buku_tamu', 'buku_agenda', 'daftar_hadir', 'notulen_rapat', 'surat_tugas', 'surat_pemberitahuan', 'tata_tertib'].includes(params.type);
+
+        const promptText = isAdminDoc
+          ? `Anda adalah staf tata usaha dan administrasi pendidikan profesional di Indonesia. Buat draf resmi ${params.type.replace(/_/g, ' ')}.
+Perihal / Nama Kegiatan: ${params.topic || '-'}
+Pihak / Unit / Sasaran: ${params.subject || '-'}
+Waktu / Tempat / Periode: ${params.duration || '-'}
+Nomor Surat / Tahun: ${params.year || '-'}
+Rincian Data / Konteks: ${params.reference || '-'}
+Catatan Khusus: ${params.instructions || '-'}
+PENTING: JANGAN menulis ulang kop surat karena sistem sudah mencetak kop surat resmi instansi secara otomatis. Gunakan tata naskah dinas Indonesia yang baku, sopan, rapi, dan siap cetak. Untuk dokumen berbentuk formulir/daftar (Buku Tamu, Buku Agenda, Daftar Hadir), sajikan dalam bentuk tabel Markdown yang rapi dengan baris kosong siap diisi. JANGAN menyisipkan gambar atau kode <svg>. Berikan hasil langsung berupa isi dokumen tanpa basa-basi atau kalimat pembuka/penutup.`
+          : `Anda adalah asisten AI profesional untuk guru di Indonesia. Buat draf ${params.type.replace(/_/g, ' ')}.
 Mata Pelajaran: ${params.subject || '-'}
 Fase/Kelas: ${params.level || '-'}
 Topik: ${params.topic || '-'}
@@ -1614,64 +1625,424 @@ function getReferenceExample(type) {
     "asesmen_formatif": ["TP yang dinilai: Menyajikan hasil observasi lingkungan sekitar.", "Bukti yang diharapkan: Jurnal singkat atau infografis sederhana.", "Catatan: Fokus pada instrumen untuk memberikan umpan balik (feedback), bukan sekadar nilai angka."],
     "asesmen_sumatif": ["Lingkup Materi: Bab 1 hingga Bab 3 (Tata Surya, Bumi, Gerhana).", "Kriteria Ketercapaian: Siswa mampu membedakan gerhana bulan dan matahari dengan minimal skor 75.", "Catatan: Sertakan kunci jawaban dan pedoman penskoran di akhir dokumen."],
     "prota": ["Mata pelajaran: Matematika\nKelas / fase: IV / B", "Lingkup materi: Bilangan, pengukuran, dan geometri.", "Kalender pendidikan: [Tempelkan data minggu efektif]"],
-    "promes": ["Semester: Ganjil", "Materi / TP:\n1. Bilangan: [Alokasi waktu]\n2. Pecahan: [Alokasi waktu]", "Kegiatan sekolah: Jeda tengah semester di minggu ke-8."]
+    "promes": ["Semester: Ganjil", "Materi / TP:\n1. Bilangan: [Alokasi waktu]\n2. Pecahan: [Alokasi waktu]", "Kegiatan sekolah: Jeda tengah semester di minggu ke-8."],
+    "surat_tugas": ["Dasar Surat: Undangan Dinas Pendidikan No. 420/112/2026.", "Daftar Pegawai/Guru:\n1. Nama Lengkap, NIP/NIY, Jabatan\n2. Nama Lengkap, NIP/NIY, Jabatan", "Keterangan: Wajib melaporkan hasil kegiatan secara tertulis kepada Kepala Sekolah."],
+    "surat_pemberitahuan": ["Isi Pokok: Menginformasikan jadwal pengambilan rapor Semester Ganjil dan libur akhir semester.", "Persyaratan: Orang tua/wali hadir tepat waktu membawa buku penghubung.", "Kontak Narahubung: Wali Kelas masing-masing."],
+    "notulen_rapat": ["Susunan Acara: Pembukaan, Sambutan Kepala Sekolah, Pembahasan Utama, Tanya Jawab, Penutup.", "Poin Diskusi:\n1. Persiapan jadwal ujian\n2. Pembagian panitia dan pengawas", "Keputusan Final: Ujian dimulai tanggal 7 Desember 2026."],
+    "daftar_hadir": ["Kolom yang dibutuhkan: No, Nama Lengkap, Jabatan/Kelas, Instansi/Keterangan, Tanda Tangan.", "Jumlah baris kosong: 20 baris siap cetak (atau tempelkan daftar nama peserta di sini)."],
+    "buku_tamu": ["Kolom tabel: No, Hari/Tanggal, Nama Tamu, Jabatan/Instansi, Keperluan, Kesan/Pesan, Paraf.", "Jumlah baris kosong: 15 baris siap cetak."],
+    "buku_agenda": ["Jenis Agenda: Agenda Mengajar Harian / Agenda Surat Masuk & Keluar.", "Kolom tabel: No, Hari/Tanggal, Jam/Nomor, Uraian Kegiatan/Materi, Hadir/Tujuan, Keterangan."],
+    "tata_tertib": ["Ruang Lingkup: Kehadiran, seragam, kerapian, sopan santun, penggunaan gawai, dan kebersihan kelas.", "Ketentuan: Cantumkan bagian Hak, Kewajiban, Larangan, dan Tahapan Pembinaan/Sanksi."]
   };
   const fallback = ['Rujukan/Konteks:', 'Silakan tempelkan referensi materi, indikator, atau data pendukung lainnya yang relevan dengan dokumen ini.', 'Contoh: [Kutipan materi / TP / Catatan khusus / Kondisi kelas]'];
   const parts = Object.prototype.hasOwnProperty.call(examples, type) ? examples[type] : fallback;
-  return [`Contoh isian untuk ${title(type)}:`, ...parts, 'Contoh ini hanya ilustrasi. Ganti dengan konteks Anda; jangan masukkan identitas pribadi peserta didik.'].join('\n\n');
+  return [`Contoh isian untuk ${title(type)}:`, ...parts, 'Contoh ini hanya ilustrasi. Ganti dengan konteks Anda; jangan masukkan identitas pribadi yang sensitif.'].join('\n\n');
 }
 
 function getFormConfig(type, providers) {
   const classOptions = ['PAUD / TK', 'Kelas 1 SD/MI (Fase A)', 'Kelas 2 SD/MI (Fase A)', 'Kelas 3 SD/MI (Fase B)', 'Kelas 4 SD/MI (Fase B)', 'Kelas 5 SD/MI (Fase C)', 'Kelas 6 SD/MI (Fase C)', 'Kelas 7 SMP/MTs (Fase D)', 'Kelas 8 SMP/MTs (Fase D)', 'Kelas 9 SMP/MTs (Fase D)', 'Kelas 10 SMA/SMK/MA (Fase E)', 'Kelas 11 SMA/SMK/MA (Fase F)', 'Kelas 12 SMA/SMK/MA (Fase F)', 'Lainnya / Umum'];
-  
-  const baseFields = `
-    ${field('subject', 'Mata pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Pendidikan Agama Islam'})}
+  const providerLabel = state.user && state.user.role === 'admin' ? 'Provider AI (Mode Admin)' : 'Mesin Pemroses AI';
+  const providerField = selectField('provider', providerLabel, providers);
+
+  const levelSelectBlock = (label = 'Jenjang / kelas / fase *') => `
     <label class="field">
-      <span>Jenjang / kelas / fase *</span>
+      <span>${escapeHTML(label)}</span>
       <select name="level_select" id="level-select" required>
         ${classOptions.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
       </select>
     </label>
     <div id="custom-level-container" style="display: none;">
-      ${field('level_custom', 'Ketikkan jenjang/kelas spesifik *', '', {max: 100, placeholder: 'Contoh: Semester 1 / Mahasiswa'})}
+      ${field('level_custom', 'Ketikkan jenjang/kelas spesifik *', '', {max: 100, placeholder: 'Contoh: Semester 1 / Umum'})}
     </div>
-    ${field('topic', 'Materi / topik *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 1 / Pecahan Senilai'})}
   `;
- const providerLabel = state.user && state.user.role === 'admin' ? 'Provider AI (Mode Admin)' : 'Mesin Pemroses AI';
-  const providerField = selectField('provider', providerLabel, providers);
-  let grid = '', textareas = '';
+
+  let grid = '';
+  let textareas = '';
 
   switch (type) {
+    /* ==================== 1. PERENCANAAN ==================== */
     case 'rpp':
     case 'modul_ajar':
-    case 'rencana_harian':
-    case 'rencana_mingguan':
-    case 'tp':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Matematika / IPAS'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Materi / Topik Pembelajaran *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 2 - Pecahan Senilai'})}
+        ${field('duration', 'Alokasi Waktu (JP / Menit)', '', {max: 100, placeholder: 'Contoh: 2 x 35 Menit (1 Pertemuan)'})}
+        ${field('curriculum', 'Kurikulum / Model Belajar', '', {max: 150, placeholder: 'Contoh: Kurikulum Merdeka · PBL'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Tujuan Pembelajaran (TP) / CP / Rujukan Materi', getReferenceExample(type))}
+        ${textarea('instructions', 'Kebutuhan Khusus (Diferensiasi, Media, Asesmen)', 'Contoh: Sertakan ice breaking, LKPD singkat, dan rubrik penilaian formatif.')}
+      `;
+      break;
+
     case 'atp':
-      grid = `${field('duration', 'Alokasi waktu (JP/Menit)', '', {max: 150, placeholder: 'Contoh: 2 x 35 Menit'})}${field('curriculum', 'Kurikulum (Merdeka/K13)', '', {max: 150, placeholder: 'Contoh: Kurikulum Merdeka'})}`;
-      textareas = `${textarea('reference', 'Rujukan Materi', getReferenceExample(type))}${textarea('instructions', 'Kebutuhan Khusus (Misal: Gunakan metode Problem Based Learning)', 'Contoh: Rancang dengan metode PBL dan masukkan asesmen formatif.')}`;
+    case 'tp':
+    case 'distribusi_tp':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Elemen / Lingkup Materi *', '', {required: true, max: 200, placeholder: 'Contoh: Membaca dan Memirsa / Bab 1–4'})}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+        ${selectField('semester', 'Semester', ['Ganjil', 'Genap', 'Setahun (Ganjil & Genap)'])}
+        ${field('duration', 'Total Alokasi JP', '', {max: 80, placeholder: 'Contoh: 72 JP / Semester'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Kutipan Capaian Pembelajaran (CP) / Daftar Bab', getReferenceExample(type))}
+        ${textarea('instructions', 'Format & Urutan Khusus', 'Contoh: Urutkan dari konkret ke abstrak dalam bentuk tabel lengkap dengan perkiraan JP.')}
+      `;
       break;
-    case 'bank_soal':
-    case 'kisi_kisi':
-    case 'asesmen_sumatif':
-    case 'asesmen_formatif':
-    case 'asesmen_diagnostik':
-     grid = `${field('jumlah_soal', 'Jumlah Soal', '', {type: 'number', max: 100, placeholder: 'Contoh: 10'})}${selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}`;
-      textareas = `${textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan', getReferenceExample(type))}${textarea('instructions', 'Level Kognitif / Format (Misal: Buat soal HOTS C4-C6)', 'Contoh: 10 soal pilihan ganda level HOTS beserta kunci jawaban.')}`;
+
+    case 'kktp':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: IPAS'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Tujuan Pembelajaran / Materi *', '', {required: true, max: 200, placeholder: 'Contoh: Perubahan Wujud Benda'})}
+        ${selectField('bentuk_soal', 'Pendekatan KKTP', ['Interval Nilai (0-100)', 'Rubrik Deskriptif (4 Level)', 'Deskripsi Kriteria (Ceklis)'])}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Daftar TP & Indikator Ketercapaian', getReferenceExample(type))}
+        ${textarea('instructions', 'Catatan Tindak Lanjut', 'Contoh: Sertakan kriteria batas tuntas, rencana remedial, dan pengayaan.')}
+      `;
       break;
+
+    case 'lkpd':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: IPA / Matematika'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Judul / Materi LKPD *', '', {required: true, max: 200, placeholder: 'Contoh: Praktikum Rangkaian Listrik Seri & Paralel'})}
+        ${selectField('bentuk_soal', 'Bentuk Aktivitas', ['Individu', 'Kelompok / Diskusi', 'Eksperimen / Praktikum', 'Latihan Terbimbing'])}
+        ${field('duration', 'Alokasi Waktu Pengerjaan', '', {max: 80, placeholder: 'Contoh: 35 Menit'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Tujuan & Ringkasan Materi / Alat Bahan', getReferenceExample(type))}
+        ${textarea('instructions', 'Instruksi Khusus', 'Contoh: Sertakan langkah kerja bernomor, tabel pengamatan, dan 5 pertanyaan refleksi.')}
+      `;
+      break;
+
+    /* ==================== 2. PROGRAM ==================== */
     case 'prota':
     case 'promes':
     case 'kalender_pendidikan':
-    case 'distribusi_tp':
-      grid = `${field('year', 'Tahun ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}${selectField('semester', 'Semester', ['Ganjil', 'Genap'])}`;
-      textareas = `${textarea('reference', 'Data Kalender Pendidikan / Total Minggu Efektif', getReferenceExample(type))}${textarea('instructions', 'Catatan Libur / Jadwal Ujian', 'Contoh: Masukkan jadwal PTS di minggu ke-8 dan libur nasional.')}`;
+      grid = `
+        ${field('subject', type === 'kalender_pendidikan' ? 'Satuan Pendidikan / Jenjang *' : 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: type === 'kalender_pendidikan' ? 'Contoh: SD/MI Negeri' : 'Contoh: Matematika'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Judul Program / Lingkup Materi *', '', {required: true, max: 200, placeholder: 'Contoh: Program Semester Ganjil 2026/2027'})}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+        ${selectField('semester', 'Semester', ['Ganjil', 'Genap', 'Setahun Penuh'])}
+        ${field('duration', 'Jumlah Minggu Efektif', '', {max: 80, placeholder: 'Contoh: 18 Minggu Efektif'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Daftar Bab / TP / Data Kalender Dinas', getReferenceExample(type))}
+        ${textarea('instructions', 'Jadwal Libur / Ujian (STS, SAS)', 'Contoh: Tandai STS di minggu ke-9 dan SAS di minggu ke-17 dalam tabel.')}
+      `;
       break;
+
+    case 'program_literasi':
+    case 'program_ekstrakurikuler':
+      grid = `
+        <input type="hidden" name="level" value="Program Sekolah">
+        ${field('topic', type === 'program_literasi' ? 'Nama Program Literasi *' : 'Nama Ekstrakurikuler *', '', {required: true, max: 200, placeholder: type === 'program_literasi' ? 'Contoh: Gerakan 15 Menit Membaca & Pojok Baca' : 'Contoh: Pramuka / Drumband / Kaligrafi'})}
+        ${field('subject', 'Sasaran Peserta / Pembina *', '', {required: true, max: 150, placeholder: 'Contoh: Siswa Kelas 1–6 / Pembina Ekskul'})}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+        ${selectField('semester', 'Semester', ['Ganjil', 'Genap', 'Setahun Penuh'])}
+        ${field('duration', 'Jadwal & Frekuensi Kegiatan', '', {max: 120, placeholder: 'Contoh: Setiap Sabtu · 14.00–16.00 WIB'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Tujuan, Target Prestasi / Materi Pembinaan', getReferenceExample(type))}
+        ${textarea('instructions', 'Format Dokumen', 'Contoh: Sertakan latar belakang, jadwal pertemuan mingguan dalam tabel, dan instrumen evaluasi.')}
+      `;
+      break;
+
+    case 'program_remedial':
+    case 'program_pengayaan':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Matematika'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Materi / TP yang Ditindaklanjuti *', '', {required: true, max: 200, placeholder: 'Contoh: Operasi Hitung Pecahan'})}
+        ${field('jumlah_soal', 'Jumlah Soal Latihan', '', {type: 'number', max: 50, placeholder: 'Contoh: 5'})}
+        ${field('duration', 'Waktu Pelaksanaan', '', {max: 100, placeholder: 'Contoh: 1 x 35 Menit'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Indikator Belum Tuntas / Target Eksplorasi', getReferenceExample(type))}
+        ${textarea('instructions', 'Bentuk Perlakuan & Catatan Khusus', type === 'program_remedial' ? 'Contoh: Sertakan bimbingan ulang singkat dan soal latihan bertahap dari mudah ke sedang.' : 'Contoh: Berikan soal tantangan studi kasus/proyek mini untuk siswa tuntas cepat.')}
+      `;
+      break;
+
+    /* ==================== 3. ASESMEN ==================== */
+    case 'bank_soal':
+    case 'asesmen_sumatif':
+    case 'asesmen_formatif':
+    case 'asesmen_diagnostik':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / PAI'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Materi / Bab / Lingkup Ujian *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 1 - Sapaan / Sumatif Tengah Semester'})}
+        ${field('jumlah_soal', 'Jumlah Soal', '', {type: 'number', max: 100, placeholder: 'Contoh: 10'})}
+        ${selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
+        ${field('duration', 'Alokasi Waktu Ujian', '', {max: 60, placeholder: 'Contoh: 60 Menit'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan / Ayat', getReferenceExample(type))}
+        ${textarea('instructions', 'Tingkat Kesulitan / Instruksi Khusus', 'Contoh: Buat soal kontekstual, sertakan kunci jawaban dan pedoman penskoran di akhir.')}
+      `;
+      break;
+
+    case 'kisi_kisi':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: IPAS'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Lingkup Materi / Jenis Ujian *', '', {required: true, max: 200, placeholder: 'Contoh: Kisi-Kisi SAS Ganjil Bab 1–4'})}
+        ${field('jumlah_soal', 'Total Nomor Soal', '', {type: 'number', max: 100, placeholder: 'Contoh: 25'})}
+        ${selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Daftar TP / CP & Materi Pokok', getReferenceExample(type))}
+        ${textarea('instructions', 'Proporsi Level Kognitif (L1/L2/L3)', 'Contoh: 30% L1 (C1-C2), 50% L2 (C3), 20% L3 (C4-C5) dalam tabel kisi-kisi resmi.')}
+      `;
+      break;
+
+    case 'rubrik_penilaian':
+    case 'lembar_observasi':
+    case 'jurnal_sikap':
+      grid = `
+        ${field('subject', 'Mata Pelajaran / Dimensi P5 *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / Gotong Royong & Mandiri'})}
+        ${levelSelectBlock()}
+        ${field('topic', type === 'rubrik_penilaian' ? 'Produk / Praktik yang Dinilai *' : 'Fokus Pengamatan / Sikap *', '', {required: true, max: 200, placeholder: type === 'rubrik_penilaian' ? 'Contoh: Presentasi Kelompok / Poster Edukasi' : 'Contoh: Kerja Sama & Keaktifan Diskusi Kelas'})}
+        ${selectField('bentuk_soal', 'Skala Penilaian', ['Skala 1–4 (BB, MB, BSH, SB)', 'Skala 1–4 (Kurang–Sangat Baik)', 'Ceklis (Ya / Tidak)', 'Catatan Anekdotal'])}
+        ${field('duration', 'Periode / Tanggal', '', {max: 100, placeholder: 'Contoh: Semester Ganjil 2026/2027'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Aspek / Indikator yang Diamati', getReferenceExample(type))}
+        ${textarea('instructions', 'Format Tabel & Rumus Nilai', 'Contoh: Sajikan dalam tabel siap cetak lengkap dengan rumus konversi nilai akhir.')}
+      `;
+      break;
+
+    /* ==================== 4. ADMINISTRASI ==================== */
+    case 'surat_tugas':
+      grid = `
+        <input type="hidden" name="level" value="Administrasi Sekolah">
+        ${field('topic', 'Tujuan / Nama Penugasan *', '', {required: true, max: 200, placeholder: 'Contoh: Mengikuti Pelatihan Kurikulum Merdeka'})}
+        ${field('subject', 'Nama & Jabatan yang Ditugaskan *', '', {required: true, max: 180, placeholder: 'Contoh: Ahmad Fauzi, S.Pd. (Guru Kelas 5)'})}
+        ${field('year', 'Nomor Surat (opsional)', '', {max: 60, placeholder: 'Contoh: 421/015/SD/XI/2026'})}
+        ${field('duration', 'Hari, Tanggal & Tempat Pelaksanaan', '', {max: 180, placeholder: 'Contoh: Senin, 2 Des 2026 di Aula Dinas Pendidikan'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Dasar Surat & Daftar Peserta Tugas (jika lebih dari satu)', getReferenceExample(type))}
+        ${textarea('instructions', 'Catatan Tambahan / Tembusan', 'Contoh: Sertakan bagian Menimbang, Mengingat, dan tembusan kepada pengawas sekolah.')}
+      `;
+      break;
+
+    case 'surat_pemberitahuan':
+      grid = `
+        <input type="hidden" name="level" value="Administrasi Sekolah">
+        ${field('topic', 'Perihal / Hal Surat *', '', {required: true, max: 200, placeholder: 'Contoh: Pemberitahuan Pengambilan Rapor Semester Ganjil'})}
+        ${field('subject', 'Tujuan Surat (Kepada Yth.) *', '', {required: true, max: 180, placeholder: 'Contoh: Bapak/Ibu Wali Murid Kelas 1–6'})}
+        ${field('year', 'Nomor Surat (opsional)', '', {max: 60, placeholder: 'Contoh: 421/022/SD/XII/2026'})}
+        ${field('duration', 'Hari, Tanggal, Waktu & Tempat', '', {max: 180, placeholder: 'Contoh: Sabtu, 19 Des 2026 · 08.00 WIB di Ruang Kelas'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Isi Pokok Pemberitahuan / Rincian Informasi', getReferenceExample(type))}
+        ${textarea('instructions', 'Catatan Tambahan / Format Khusus', 'Contoh: Gunakan bahasa santun dan sertakan potongan lembar konfirmasi kehadiran di bawah surat.')}
+      `;
+      break;
+
+    case 'notulen_rapat':
+      grid = `
+        <input type="hidden" name="level" value="Administrasi Sekolah">
+        ${field('topic', 'Agenda / Judul Rapat *', '', {required: true, max: 200, placeholder: 'Contoh: Rapat Persiapan Asesmen Sumatif Akhir Semester'})}
+        ${field('subject', 'Pemimpin & Peserta Rapat *', '', {required: true, max: 180, placeholder: 'Contoh: Kepala Sekolah dan Dewan Guru'})}
+        ${field('duration', 'Hari, Tanggal, Waktu & Tempat', '', {max: 180, placeholder: 'Contoh: Rabu, 25 Nov 2026 · 10.00 WIB di Ruang Guru'})}
+        ${field('year', 'Nomor / Periode Rapat (opsional)', '', {max: 60, placeholder: 'Contoh: Rapat Rutin Bulan November 2026'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Poin Pembahasan, Tanya Jawab & Keputusan Rapat', getReferenceExample(type))}
+        ${textarea('instructions', 'Format Tambahan', 'Contoh: Sajikan kesimpulan dalam tabel rencana tindak lanjut lengkap dengan penanggung jawab.')}
+      `;
+      break;
+
+    case 'daftar_hadir':
+      grid = `
+        <input type="hidden" name="level" value="Administrasi Sekolah">
+        ${field('topic', 'Nama Kegiatan / Kelas *', '', {required: true, max: 200, placeholder: 'Contoh: Daftar Hadir Rapat Wali Murid / Siswa Kelas 5A'})}
+        ${field('subject', 'Kelompok Peserta *', '', {required: true, max: 150, placeholder: 'Contoh: Wali Murid / Dewan Guru / Peserta Didik'})}
+        ${field('duration', 'Hari, Tanggal / Bulan', '', {max: 150, placeholder: 'Contoh: Bulan Desember 2026'})}
+        ${field('year', 'Tahun Ajaran / Tahun', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Daftar Nama Peserta (opsional, 1 nama per baris)', getReferenceExample(type))}
+        ${textarea('instructions', 'Kolom Tabel & Jumlah Baris', 'Contoh: Buat tabel siap cetak berisi 20 baris dengan kolom No, Nama, Jabatan/Kelas, dan Tanda Tangan.')}
+      `;
+      break;
+
+    case 'buku_tamu':
+      grid = `
+        <input type="hidden" name="level" value="Administrasi Sekolah">
+        ${field('topic', 'Judul / Peruntukan Buku Tamu *', '', {required: true, max: 200, placeholder: 'Contoh: Buku Tamu Kunjungan Sekolah & Supervisi'})}
+        ${field('subject', 'Unit / Ruangan *', '', {required: true, max: 150, placeholder: 'Contoh: Kantor Kepala Sekolah / Tata Usaha'})}
+        ${field('year', 'Tahun Ajaran / Tahun', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+        ${field('duration', 'Periode Pencatatan', '', {max: 120, placeholder: 'Contoh: Semester Ganjil 2026/2027'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Kolom Khusus yang Diinginkan (opsional)', getReferenceExample(type))}
+        ${textarea('instructions', 'Format Cetak', 'Contoh: Buat tabel rapi siap cetak dengan 15 baris kosong.')}
+      `;
+      break;
+
+    case 'buku_agenda':
+      grid = `
+        <input type="hidden" name="level" value="Administrasi Sekolah">
+        ${field('topic', 'Jenis Buku Agenda *', '', {required: true, max: 200, placeholder: 'Contoh: Buku Agenda Mengajar Harian / Surat Masuk & Keluar'})}
+        ${field('subject', 'Unit / Kelas / Pengampu *', '', {required: true, max: 150, placeholder: 'Contoh: Guru Kelas 4 / Tata Usaha'})}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+        ${field('duration', 'Bulan / Semester', '', {max: 120, placeholder: 'Contoh: Semester Ganjil · November 2026'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Rincian Kolom atau Contoh Isian (opsional)', getReferenceExample(type))}
+        ${textarea('instructions', 'Format Tabel', 'Contoh: Buat format tabel siap cetak lengkap dengan kolom Paraf dan Keterangan.')}
+      `;
+      break;
+
+    case 'tata_tertib':
+      grid = `
+        <input type="hidden" name="level" value="Administrasi Sekolah">
+        ${field('topic', 'Judul Tata Tertib *', '', {required: true, max: 200, placeholder: 'Contoh: Tata Tertib Peserta Didik & Lingkungan Sekolah'})}
+        ${field('subject', 'Berlaku Untuk (Sasaran) *', '', {required: true, max: 150, placeholder: 'Contoh: Seluruh Siswa / Pengunjung Perpustakaan'})}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+        ${field('duration', 'Ruang Lingkup / Lokasi', '', {max: 150, placeholder: 'Contoh: Lingkungan Sekolah / Ruang Kelas / Laboratorium'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Poin Aturan Utama (Hak, Kewajiban, Larangan, Sanksi)', getReferenceExample(type))}
+        ${textarea('instructions', 'Gaya Bahasa & Format', 'Contoh: Gunakan pendekatan disiplin positif yang tegas namun mendidik, susun per pasal/bab.')}
+      `;
+      break;
+
+    /* ==================== 5. BAHAN & MEDIA ==================== */
+    case 'bahan_bacaan':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / IPAS'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Judul / Bab Materi *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 2 - Siklus Air di Bumi'})}
+        ${selectField('bentuk_soal', 'Gaya Penulisan', ['Informatif & Ringkas', 'Bercerita (Storytelling)', 'Tanya-Jawab Populer', 'Ringkasan Poin Bab'])}
+        ${field('duration', 'Target Panjang Bacaan', '', {max: 80, placeholder: 'Contoh: 2 Halaman / 500 Kata'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Poin Materi Pokok / Sumber Buku', getReferenceExample(type))}
+        ${textarea('instructions', 'Elemen Tambahan', 'Contoh: Sertakan glosarium kata sulit dan 3 pertanyaan pemahaman di akhir bacaan.')}
+      `;
+      break;
+
+    case 'slide_presentasi':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: IPAS / Sejarah'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Topik Presentasi *', '', {required: true, max: 200, placeholder: 'Contoh: Tata Surya dan Planet'})}
+        ${field('jumlah_soal', 'Jumlah Slide', '', {type: 'number', max: 30, placeholder: 'Contoh: 8'})}
+        ${selectField('bentuk_soal', 'Gaya Slide', ['Ringkas & Visual', 'Interaktif + Kuis', 'Formal / Akademik'])}
+      `;
+      textareas = `
+        ${textarea('reference', 'Materi Inti yang Harus Masuk', getReferenceExample(type))}
+        ${textarea('instructions', 'Arahan Tata Letak', 'Contoh: Maksimal 4 poin singkat per slide dan sertakan saran visual untuk setiap slide.')}
+      `;
+      break;
+
+    case 'skenario_video':
+    case 'naskah_podcast':
+    case 'skenario_roleplay':
+      grid = `
+        ${field('subject', 'Mata Pelajaran / Tema *', '', {required: true, max: 150, placeholder: 'Contoh: Pendidikan Pancasila / Bahasa Inggris'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Judul Konten / Cerita *', '', {required: true, max: 200, placeholder: 'Contoh: Cara Bijak Menggunakan Media Sosial'})}
+        ${field('duration', 'Target Durasi', '', {max: 80, placeholder: 'Contoh: 3 Menit / 1 Menit (Reels/TikTok)'})}
+        ${field('year', 'Jumlah Pemeran / Pembicara', '', {max: 60, placeholder: 'Contoh: 2 Orang (Host & Narasumber)'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Alur Utama / Pesan yang Disampaikan', getReferenceExample(type))}
+        ${textarea('instructions', 'Format Naskah', type === 'skenario_video' ? 'Contoh: Sajikan dalam tabel 2 kolom (Visual & Audio/Narasi) per adegan.' : 'Contoh: Gunakan dialog natural yang mudah dipraktikkan siswa.')}
+      `;
+      break;
+
+    case 'ide_games':
+    case 'flashcard':
+    case 'poster_edukasi':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Inggris / Matematika'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Topik / Konsep Inti *', '', {required: true, max: 200, placeholder: 'Contoh: Kosakata Buah-buahan / Rumus Bangun Datar'})}
+        ${field('jumlah_soal', type === 'flashcard' ? 'Jumlah Kartu' : 'Jumlah Ide / Poin', '', {type: 'number', max: 50, placeholder: 'Contoh: 15'})}
+        ${field('duration', type === 'ide_games' ? 'Durasi & Ruang Main' : 'Ukuran / Format', '', {max: 100, placeholder: type === 'ide_games' ? 'Contoh: 15 Menit · Di Dalam Kelas' : 'Contoh: Siap Cetak A4 / Poster Dinding'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Daftar Kosakata / Rumus / Materi', getReferenceExample(type))}
+        ${textarea('instructions', 'Catatan Khusus', type === 'flashcard' ? 'Contoh: Sajikan tabel Sisi Depan dan Sisi Belakang.' : 'Contoh: Buat kalimat singkat, menarik, dan mudah diingat siswa.')}
+      `;
+      break;
+
+    case 'teks_pidato':
+    case 'teks_puisi':
+    case 'cerita_pendek':
+      grid = `
+        ${field('subject', 'Tema / Acara *', '', {required: true, max: 150, placeholder: type === 'teks_pidato' ? 'Contoh: Hari Guru Nasional / Upacara Bendera' : 'Contoh: Persahabatan / Cinta Lingkungan'})}
+        ${levelSelectBlock('Target Audiens / Pembaca *')}
+        ${field('topic', 'Judul / Pesan Utama *', '', {required: true, max: 200, placeholder: 'Contoh: Pentingnya Disiplin dan Kejujuran'})}
+        ${field('duration', type === 'teks_pidato' ? 'Durasi Baca' : 'Panjang Karya', '', {max: 80, placeholder: type === 'teks_pidato' ? 'Contoh: 3–5 Menit' : 'Contoh: 4 Bait / 500 Kata'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Poin Pesan Moral / Tokoh / Latar', getReferenceExample(type))}
+        ${textarea('instructions', 'Gaya Bahasa & Nada', 'Contoh: Gunakan bahasa yang menyentuh, sopan, dan mudah dibacakan.')}
+      `;
+      break;
+
+    /* ==================== 6. REFLEKSI & PENGEMBANGAN ==================== */
+    case 'refleksi_pembelajaran':
+    case 'jurnal_evaluasi':
+      grid = `
+        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Matematika'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Materi / Periode yang Dievaluasi *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 2 Pecahan · Bulan November 2026'})}
+        ${field('duration', 'Tanggal / Periode Pelaksanaan', '', {max: 100, placeholder: 'Contoh: Minggu ke-3 November 2026'})}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+      `;
+      textareas = `
+        ${textarea('reference', 'Catatan Kejadian di Kelas / Kendala / Capaian Siswa', getReferenceExample(type))}
+        ${textarea('instructions', 'Format Evaluasi', 'Contoh: Susun rapi mencakup kekuatan, kendala, respons siswa, dan rencana perbaikan.')}
+      `;
+      break;
+
+    case 'catatan_tindak_lanjut':
+    case 'laporan_pengembangan':
+      grid = `
+        <input type="hidden" name="level" value="Pengembangan Profesi Guru">
+        ${field('topic', type === 'catatan_tindak_lanjut' ? 'Fokus Supervisi / Tindak Lanjut *' : 'Nama Kegiatan Diklat / KKG / MGMP *', '', {required: true, max: 200, placeholder: type === 'catatan_tindak_lanjut' ? 'Contoh: Tindak Lanjut Supervisi Akademik Semester Ganjil' : 'Contoh: Workshop Penyusunan Modul Ajar Berbasis AI'})}
+        ${field('subject', type === 'catatan_tindak_lanjut' ? 'Penilai / Supervisor *' : 'Penyelenggara Kegiatan *', '', {required: true, max: 150, placeholder: type === 'catatan_tindak_lanjut' ? 'Contoh: Kepala Sekolah / Pengawas' : 'Contoh: Dinas Pendidikan / KKG Kecamatan'})}
+        ${field('duration', 'Waktu & Tempat Pelaksanaan', '', {max: 150, placeholder: 'Contoh: 20–22 November 2026 · 32 JP (Daring/Luring)'})}
+        ${field('year', 'Tahun Ajaran / Tahun', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+      `;
+      textareas = `
+        ${textarea('reference', type === 'catatan_tindak_lanjut' ? 'Catatan Masukan Supervisor & Area Perbaikan' : 'Ringkasan Materi Kegiatan & Hasil yang Diperoleh', getReferenceExample(type))}
+        ${textarea('instructions', 'Format Laporan', 'Contoh: Susun formal siap cetak lengkap dengan tabel matriks rencana aksi / dampak di kelas.')}
+      `;
+      break;
+
+    /* ==================== FALLBACK ==================== */
     default:
-      grid = `${field('year', 'Tahun ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}${selectField('semester', 'Semester', ['Ganjil', 'Genap'])}${field('duration', 'Keterangan waktu / Periode', '', {max: 150, placeholder: 'Contoh: Bulan Oktober 2026'})}`;
-      textareas = `${textarea('reference', 'Rujukan resmi / Data mentah (opsional)', getReferenceExample(type))}${textarea('instructions', 'Format laporan / Kebutuhan khusus', 'Contoh: Buatkan dalam bentuk tabel yang mudah dibaca.')}`;
+      grid = `
+        ${field('subject', 'Mata Pelajaran / Bidang *', '', {required: true, max: 150, placeholder: 'Contoh: Pendidikan Agama Islam'})}
+        ${levelSelectBlock()}
+        ${field('topic', 'Topik / Judul Dokumen *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 1'})}
+        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
+        ${selectField('semester', 'Semester', ['Ganjil', 'Genap'])}
+      `;
+      textareas = `
+        ${textarea('reference', 'Rujukan / Data Pendukung (opsional)', getReferenceExample(type))}
+        ${textarea('instructions', 'Catatan Khusus', 'Contoh: Susun rapi dan terstruktur.')}
+      `;
       break;
   }
-  return { formGrid: baseFields + grid + providerField, textareas: textareas };
+
+  return { formGrid: grid + providerField, textareas };
 }
 
 async function renderGenerator(type, isBack = false) {
