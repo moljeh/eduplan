@@ -322,7 +322,7 @@ function setBusy(isBusy, message = 'Memproses...') {
           if (bar && text && status) {
             bar.style.width = currentPercent + '%';
             text.textContent = currentPercent + '%';
-            if (currentPercent > 15 && currentPercent < 45) status.textContent = 'Menghubungkan ke AI...';
+            if (currentPercent > 15 && currentPercent < 45) status.textContent = 'Menghubungkan ...';
             else if (currentPercent >= 45 && currentPercent < 80) status.textContent = 'Menyusun dokumen...';
             else if (currentPercent >= 80) status.textContent = 'Merapikan format...';
           }
@@ -685,8 +685,8 @@ case 'generateImage':
 
         // PERBAIKAN: Menambahkan instruksi sistem agar SOAL dan JAWABAN selalu dipisah
         let extraPrompt = "";
-        if (['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'program_remedial', 'program_pengayaan', 'lkpd'].includes(params.type)) {
-          extraPrompt = "PENTING: Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Untuk soal pilihan ganda, tuliskan setiap pilihan jawaban (A., B., C., D.) pada baris terpisah. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.";
+if (['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'program_remedial', 'program_pengayaan', 'lkpd'].includes(params.type)) {
+          extraPrompt = "PENTING: JANGAN menulis kop surat, JANGAN menulis ulang judul asesmen/mapel/fase/topik, dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal) karena sistem sudah mencetaknya otomatis. Langsung mulai dari 'PETUNJUK PENGERJAAN:' (maksimal 3 poin singkat) lalu 'BAGIAN A: PILIHAN GANDA'. Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Untuk soal pilihan ganda, tuliskan setiap pilihan jawaban (A., B., C., D.) pada baris terpisah. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.";
           
           if (params.bentuk_soal === 'Campuran') {
             extraPrompt += "\nWAJIB: Karena bentuk soal adalah CAMPURAN, bagi soal ke dalam beberapa bagian secara proporsional sesuai total jumlah soal, yaitu: Bagian A (Pilihan Ganda), Bagian B (Isian Singkat), dan Bagian C (Uraian).";
@@ -704,7 +704,7 @@ case 'generateImage':
           params.semester ? `Semester: ${params.semester}` : ''
         ].filter(Boolean).join('\n');
 
-       const svgInstruction = `ILUSTRASI VISUAL (SEMUA MAPEL): Jika soal atau materi memerlukan gambar, diagram, bangun datar/ruang, pecahan, grafik, rangkaian listrik, siklus IPA, peta sederhana, atau ilustrasi benda, LANGSUNG sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">...</svg> yang rapi, jelas, berlatar belakang putih, dan memiliki label teks yang mudah dibaca tepat di posisi yang dibutuhkan. JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`;
+      const svgInstruction = `ILUSTRASI VISUAL (SEMUA MAPEL): Jika soal atau materi memerlukan gambar, diagram, bangun datar/ruang, pecahan, grafik, rangkaian listrik, siklus IPA, peta sederhana, atau ilustrasi benda, LANGSUNG sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">...</svg> yang rapi, jelas, berlatar belakang putih (#fff), bergaya sketsa garis hitam-putih kontras tinggi (ramah cetak & fotokopi), dan memiliki label teks yang mudah dibaca. Kecuali diminta berwarna pada Instruksi Khusus, DILARANG menggunakan warna selain hitam (#000) dan putih (#fff), serta HINDARI membuat soal yang jawabannya bergantung pada perbedaan warna. KHUSUS BAGIAN YANG DIARSIR (PECAHAN/BANGUN): WAJIB gunakan pola arsiran garis miring <defs><pattern id="arsir1" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#000" stroke-width="1.5"/></pattern></defs> (gunakan id unik arsir1, arsir2, dst.). PENTING: Gambar setiap potongan/juring sebagai elemen <path> atau <rect> TERPISAH—JANGAN mengisi seluruh lingkaran dengan fill="url(#arsir1)"; beri fill="url(#arsir1)" HANYA pada potongan yang diarsir dan fill="#fff" pada potongan yang tidak diarsir agar jumlah bagian yang diarsir 100% sesuai dengan soal. JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`;
 
         const promptText = `Anda adalah asisten AI profesional untuk guru di Indonesia. Buat draf ${params.type.replace(/_/g, ' ')}.
 Mata Pelajaran: ${params.subject || '-'}
@@ -1812,7 +1812,7 @@ async function generate(form) {
     if (!isQuotaOk) return false;
 
     return true;
-  }, 'Menghubungkan ke server AI...');
+  }, 'Menghubungkan ke server ...');
 
   if (!canProceed) return;
 
@@ -2290,7 +2290,71 @@ async function exportDocument(format) {
       ? `<div style="border-top: 3pt solid black; border-bottom: 1pt solid black; height: 2px; margin: 2px 0 16pt 0;"></div>`
       : '';
 
-    const kopSurat = `
+    const isExamDoc = ['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'lkpd'].includes(state.editor.doc.type);
+    const cleanExamTitle = docTitle.replace(/^Draf\s+/i, '').trim();
+
+   const waktuMatch = rawText.match(/(?:Alokasi Waktu|Waktu)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
+    const waktuText = waktuMatch ? escapeHTML(waktuMatch[1].trim()) : '............ Menit';
+
+    const examHeaderBlock = isExamDoc ? `
+      <div align="center" style="text-align: center !important; margin-bottom: 12px;">
+        <h2 align="center" style="margin: 0; font-size: 13pt; font-family: 'Times New Roman', Times, serif; text-transform: uppercase; font-weight: bold; text-align: center !important;">${escapeHTML(cleanExamTitle)}</h2>
+      </div>
+      <table width="100%" border="1" cellspacing="0" cellpadding="4" style="width: 100%; border-collapse: collapse; border: 1pt solid black; margin-top: 6px; margin-bottom: 16px;">
+        <tr>
+          <td width="50%" style="width: 50%; border: 1pt solid black; padding: 6px 8px; vertical-align: top;">
+            <table width="100%" border="0" cellspacing="0" cellpadding="2" style="width: 100%; border: none; border-collapse: collapse; margin: 0;">
+              <tr>
+                <td width="38%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Nama Siswa</td>
+                <td width="4%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
+                <td width="58%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">........................................</td>
+              </tr>
+              <tr>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Kelas / Fase</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">........................................</td>
+              </tr>
+              <tr>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Nomor Absen</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">........................................</td>
+              </tr>
+              <tr>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Mata Pelajaran</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">........................................</td>
+              </tr>
+            </table>
+          </td>
+          <td width="50%" style="width: 50%; border: 1pt solid black; padding: 6px 8px; vertical-align: top;">
+            <table width="100%" border="0" cellspacing="0" cellpadding="2" style="width: 100%; border: none; border-collapse: collapse; margin: 0;">
+              <tr>
+                <td width="38%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Hari / Tanggal</td>
+                <td width="4%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
+                <td width="58%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">........................................</td>
+              </tr>
+              <tr>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Waktu</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">${waktuText}</td>
+              </tr>
+              <tr>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Nilai</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
+                <td style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">&nbsp;</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    ` : `
+      <div align="center" style="text-align: center !important; margin-bottom: 20px;">
+        <h2 align="center" style="margin: 0 0 5px 0; font-size: 14pt; font-family: 'Times New Roman', Times, serif; text-transform: uppercase; font-weight: bold; text-align: center !important;">${escapeHTML(docTitle)}</h2>
+        <p align="center" style="text-align: center !important; font-size: 10pt; font-family: 'Times New Roman', Times, serif; color: #555; text-transform: uppercase; margin: 0;">DRAF UNTUK DITINJAU GURU</p>
+      </div>
+    `;
+	
+	const kopSurat = `
       <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; margin-top: 0; margin-bottom: ${isPdf ? '0' : '16pt'}; border-collapse: collapse; border: none;">
         <tr>
           ${logoLeftHtml}
@@ -2302,12 +2366,10 @@ async function exportDocument(format) {
         </tr>
       </table>
       ${pdfKopLine}
-
-      <div align="center" style="text-align: center !important; margin-bottom: 20px;">
-        <h2 align="center" style="margin: 0 0 5px 0; font-size: 14pt; font-family: 'Times New Roman', Times, serif; text-transform: uppercase; font-weight: bold; text-align: center !important;">${escapeHTML(docTitle)}</h2>
-        <p align="center" style="text-align: center !important; font-size: 10pt; font-family: 'Times New Roman', Times, serif; color: #555; text-transform: uppercase; margin: 0;">DRAF UNTUK DITINJAU GURU</p>
-      </div>
-    `; 
+      ${examHeaderBlock}
+    `;
+	
+	
 	
 	// Ekstrak semua blok <svg>...</svg> agar tidak terpotong atau rusak oleh escapeHTML
     const svgBlocks = [];
