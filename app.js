@@ -246,6 +246,7 @@ const dateText = value => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('id-ID', {dateStyle: 'medium', timeStyle: 'short'});
 };
+
 const button = (text, action, attrs = '', kind = '') => `<button type="button" class="btn ${kind}" data-action="${action}" ${attrs}>${text}</button>`;
 const badge = (text, kind = '') => `<span class="badge ${kind}">${escapeHTML(text)}</span>`;
 const field = (name, label, value = '', options = {}) => `
