@@ -674,7 +674,7 @@ case 'generateImage':
         return { imageUrl: imageGenerateUrl };
 		
 
-      case 'generate':
+case 'generate':
         const genProvRef = doc(db, "Providers", params.provider || 'gemini');
         const genProvSnap = await getDoc(genProvRef);
         if (!genProvSnap.exists() || !genProvSnap.data().key) {
@@ -683,16 +683,60 @@ case 'generateImage':
         const apiKeyGen = genProvSnap.data().key;
         const modelNameGen = genProvSnap.data().model || (params.provider === 'openai' ? 'gpt-4o' : params.provider === 'claude' ? 'claude-3-5-sonnet-20241022' : 'gemini-3.8-flash');
 
+        const levelStr = String(params.level || '');
+        const subjectStr = String(params.subject || '');
+        const isLowerGrade = /paud|tk|kelas\s*[12]\b|fase\s*a\b/i.test(levelStr);
+        const isMidElementary = /kelas\s*[34]\b|fase\s*b\b/i.test(levelStr);
+        const isUpperElementary = /kelas\s*[56]\b|fase\s*c\b/i.test(levelStr);
+        const isJuniorHigh = /kelas\s*[789]\b|fase\s*d\b|smp|mts/i.test(levelStr);
+        const isSeniorHigh = /kelas\s*(10|11|12)\b|fase\s*(e|f)\b|sma|smk|ma/i.test(levelStr);
+
+        let levelPedagogyInstruction = "";
+        if (isLowerGrade) {
+          levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN — KELAS RENDAH (PAUD/TK/KELAS 1-2/FASE A):
+- Gunakan kalimat sangat pendek, konkret, sederhana, dan akrab dengan pengalaman sehari-hari anak usia 6–8 tahun.
+- Hindari istilah abstrak atau kalimat majemuk yang berbelit.
+- Untuk soal pilihan ganda, WAJIB gunakan tepat 3 pilihan jawaban (A., B., C.) agar tidak membingungkan siswa.
+- Khusus mata pelajaran Bahasa Inggris atau bahasa asing, gunakan kalimat pengantar/pertanyaan dalam Bahasa Indonesia singkat dan jelas (contoh: "Bahasa Inggrisnya 'selamat pagi' adalah ..." atau "Arti kata 'Book' adalah ..."), sedangkan kosakata sasaran atau pilihan jawabannya menggunakan kata/frasa dasar 1–2 kata.`;
+        } else if (isMidElementary) {
+          levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN — KELAS 3-4 SD/MI (FASE B):
+- Gunakan bahasa Indonesia yang jelas, komunikatif, dan terstruktur untuk usia 8–10 tahun.
+- Padukan pemahaman konsep dasar (C1–C2) dengan penerapan sederhana (C3) melalui contoh sehari-hari yang wajar.
+- Gunakan 4 pilihan jawaban (A., B., C., D.) untuk pilihan ganda.`;
+        } else if (isUpperElementary) {
+          levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN — KELAS 5-6 SD/MI (FASE C):
+- Gunakan bahasa baku yang rapi dan mudah dipahami usia 10–12 tahun.
+- Seimbangkan soal pemahaman konsep, penerapan (C3), serta penalaran/analisis bertahap (C4) sesuai kompetensi fase akhir SD/MI.
+- Gunakan 4 pilihan jawaban (A., B., C., D.) untuk pilihan ganda.`;
+        } else if (isJuniorHigh) {
+          levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN — SMP/MTs (FASE D):
+- Gunakan terminologi akademik yang tepat sesuai mata pelajaran untuk usia 12–15 tahun.
+- Tekankan pemahaman konsep, pemecahan masalah terstruktur, dan analisis data/kasus (C3–C4) dengan pengecoh pilihan ganda yang logis.
+- Gunakan 4 pilihan jawaban (A., B., C., D.) untuk pilihan ganda.`;
+        } else if (isSeniorHigh) {
+          levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN — SMA/SMK/MA (FASE E-F):
+- Gunakan bahasa ilmiah/akademik yang matang, presisi, dan sesuai karakteristik tingkat lanjut.
+- Utamakan analisis kritis, evaluasi, dan pemecahan masalah kontekstual/kompleks (C4–C6) tanpa mengabaikan ketepatan konsep inti.
+- Gunakan 4 atau 5 pilihan jawaban (A.–D. atau A.–E.) secara konsisten.`;
+        } else {
+          levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN: Sesuaikan kedalaman bahasa, kosakata, dan tingkat kognitif dengan jenjang "${levelStr || 'Umum'}" secara proporsional.`;
+        }
+
+        const opsiPG = isLowerGrade ? '(A., B., C.)' : '(A., B., C., D.)';
+
         // PERBAIKAN: Menambahkan instruksi sistem agar SOAL dan JAWABAN selalu dipisah
         let extraPrompt = "";
-if (['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'program_remedial', 'program_pengayaan', 'lkpd'].includes(params.type)) {
-          extraPrompt = "PENTING: JANGAN menulis kop surat, JANGAN menulis ulang judul asesmen/mapel/fase/topik, dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal) karena sistem sudah mencetaknya otomatis. Langsung mulai dari 'PETUNJUK PENGERJAAN:' (maksimal 3 poin singkat) lalu 'BAGIAN A: PILIHAN GANDA'. Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Untuk soal pilihan ganda, tuliskan setiap pilihan jawaban (A., B., C., D.) pada baris terpisah. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.";
+        if (['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'program_remedial', 'program_pengayaan', 'lkpd'].includes(params.type)) {
+          extraPrompt = `PENTING: JANGAN menulis kop surat, JANGAN menulis ulang judul asesmen/mapel/fase/topik, dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetaknya otomatis. Langsung mulai dari 'PETUNJUK PENGERJAAN:' (maksimal 3 poin singkat) lalu 'BAGIAN A: PILIHAN GANDA'. Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Untuk soal pilihan ganda, tuliskan setiap pilihan jawaban ${opsiPG} pada baris terpisah. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.
+${levelPedagogyInstruction}`;
           
           if (params.bentuk_soal === 'Campuran') {
             extraPrompt += "\nWAJIB: Karena bentuk soal adalah CAMPURAN, bagi soal ke dalam beberapa bagian secara proporsional sesuai total jumlah soal, yaitu: Bagian A (Pilihan Ganda), Bagian B (Isian Singkat), dan Bagian C (Uraian).";
           } else if (params.bentuk_soal) {
             extraPrompt += `\nWAJIB: Buat seluruh soal dalam bentuk ${params.bentuk_soal}.`;
           }
+        } else if (levelPedagogyInstruction) {
+          extraPrompt = levelPedagogyInstruction;
         }
 
         const detailTambahan = [
@@ -704,7 +748,13 @@ if (['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', '
           params.semester ? `Semester: ${params.semester}` : ''
         ].filter(Boolean).join('\n');
 
-      const svgInstruction = `ILUSTRASI VISUAL (SEMUA MAPEL): Jika soal atau materi memerlukan gambar, diagram, bangun datar/ruang, pecahan, grafik, rangkaian listrik, siklus IPA, peta sederhana, atau ilustrasi benda, LANGSUNG sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">...</svg> yang rapi, jelas, berlatar belakang putih (#fff), bergaya sketsa garis hitam-putih kontras tinggi (ramah cetak & fotokopi), dan memiliki label teks yang mudah dibaca. Kecuali diminta berwarna pada Instruksi Khusus, DILARANG menggunakan warna selain hitam (#000) dan putih (#fff), serta HINDARI membuat soal yang jawabannya bergantung pada perbedaan warna. KHUSUS BAGIAN YANG DIARSIR (PECAHAN/BANGUN): WAJIB gunakan pola arsiran garis miring <defs><pattern id="arsir1" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#000" stroke-width="1.5"/></pattern></defs> (gunakan id unik arsir1, arsir2, dst.). PENTING: Gambar setiap potongan/juring sebagai elemen <path> atau <rect> TERPISAH—JANGAN mengisi seluruh lingkaran dengan fill="url(#arsir1)"; beri fill="url(#arsir1)" HANYA pada potongan yang diarsir dan fill="#fff" pada potongan yang tidak diarsir agar jumlah bagian yang diarsir 100% sesuai dengan soal. JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`;
+        const isVisualHeavySubject = /matematika|ipas|ipa|fisika|kimia|biologi|geografi|seni|prakarya|informatika|tik|gambar|denah|peta|grafik|pecahan|bangun|ukur|rangkaian|listrik|ekosistem|tata surya/i.test(
+          `${subjectStr} ${params.topic || ''} ${params.reference || ''} ${params.instructions || ''}`
+        );
+
+        const svgInstruction = isVisualHeavySubject
+          ? `ILUSTRASI VISUAL SELEKTIF & RELEVAN: Sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">...</svg> HANYA pada butir soal atau bagian materi yang memang membutuhkan bantuan visual nyata (seperti pecahan, bangun datar/ruang, grafik, rangkaian listrik, diagram/bagan, atau sketsa benda yang dirujuk langsung oleh teks)—JANGAN memaksakan gambar pada setiap soal jika teksnya sudah jelas tanpa gambar. Pastikan SVG rapi, jelas, berlatar belakang putih (#fff), bergaya sketsa garis hitam-putih kontras tinggi (ramah cetak & fotokopi), dan memiliki label teks yang mudah dibaca. Kecuali diminta berwarna pada Instruksi Khusus, DILARANG menggunakan warna selain hitam (#000) dan putih (#fff), serta HINDARI membuat soal yang jawabannya bergantung pada perbedaan warna. KHUSUS BAGIAN YANG DIARSIR (PECAHAN/BANGUN): WAJIB gunakan pola arsiran garis miring <defs><pattern id="arsir1" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#000" stroke-width="1.5"/></pattern></defs> (gunakan id unik arsir1, arsir2, dst.). PENTING: Gambar setiap potongan/juring sebagai elemen <path> atau <rect> TERPISAH—JANGAN mengisi seluruh lingkaran dengan fill="url(#arsir1)"; beri fill="url(#arsir1)" HANYA pada potongan yang diarsir dan fill="#fff" pada potongan yang tidak diarsir agar jumlah bagian yang diarsir 100% sesuai dengan soal. JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`
+          : `ILUSTRASI VISUAL (OPSIONAL & SELEKTIF): Tidak semua mata pelajaran atau soal memerlukan gambar. JANGAN menyisipkan <svg> kecuali benar-benar diperlukan oleh konteks soal/materi (misalnya tabel/bagan sederhana atau ilustrasi yang secara eksplisit dibutuhkan/diminta). Jika memang perlu membuat <svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">...</svg>, gunakan gaya sketsa garis hitam-putih kontras tinggi (#000 di atas #fff) yang ramah cetak & fotokopi tanpa blok warna penuh, dan JANGAN membungkusnya dengan backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`;
 
         const promptText = `Anda adalah asisten AI profesional untuk guru di Indonesia. Buat draf ${params.type.replace(/_/g, ' ')}.
 Mata Pelajaran: ${params.subject || '-'}
@@ -2691,15 +2741,20 @@ async function exportDocument(format) {
           htmlRows.push(`<div style="margin-left: 28px; text-indent: -28px; margin-bottom: 4px; text-align: justify; font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.5;">${marker}&nbsp;&nbsp;${listText}</div>`);
           contentCounter++; 
           
-        } else if (cleanRow === '') {
+       } else if (cleanRow === '') {
           htmlRows.push('<div style="height: 8px;"></div>');
         } else {
           let formattedRow = formatMarkdown(escapeHTML(cleanRow));
-          let isAllCaps = cleanRow === cleanRow.toUpperCase() && cleanRow.match(/[A-Z]/);
-          let pStyle = isAllCaps 
-            ? 'margin-top: 12px; margin-bottom: 12px; text-align: center; font-weight: bold;'
-            : 'margin-bottom: 6px; text-align: justify;'; 
-          htmlRows.push(`<div style="${pStyle} font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.5;">${formattedRow}</div>`);
+          const hasArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanRow);
+          if (hasArabic) {
+            htmlRows.push(`<div dir="rtl" style="margin-top: 6px; margin-bottom: 10px; text-align: right; font-size: 16pt; font-family: 'Traditional Arabic', 'Scheherazade New', 'Amiri', 'Times New Roman', serif; line-height: 1.9;">${formattedRow}</div>`);
+          } else {
+            let isAllCaps = cleanRow === cleanRow.toUpperCase() && cleanRow.match(/[A-Z]/);
+            let pStyle = isAllCaps 
+              ? 'margin-top: 12px; margin-bottom: 12px; text-align: center; font-weight: bold;'
+              : 'margin-bottom: 6px; text-align: justify;'; 
+            htmlRows.push(`<div style="${pStyle} font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.5;">${formattedRow}</div>`);
+          }
           contentCounter++; 
         }
       }
