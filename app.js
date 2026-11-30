@@ -742,14 +742,30 @@ case 'generate':
 ${levelPedagogyInstruction}`;
           
 if (params.bentuk_soal === 'Campuran') {
-            extraPrompt += "\nWAJIB: Karena bentuk soal adalah CAMPURAN, bagi soal ke dalam 4 bagian secara proporsional sesuai total jumlah soal, yaitu: Bagian A (Pilihan Ganda), Bagian B (Menjodohkan), Bagian C (Isian Singkat), dan Bagian D (Uraian). Khusus Bagian B (Menjodohkan), tuliskan petunjuk singkat dan WAJIB gunakan format persis: '1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]' dengan urutan jawaban sebelah kanan diacak.";
+            extraPrompt += "\nWAJIB: Karena bentuk soal adalah CAMPURAN, bagi soal ke dalam 4 bagian secara proporsional sesuai total jumlah soal, yaitu: Bagian A (Pilihan Ganda), Bagian B (Menjodohkan), Bagian C (Isian Singkat), dan Bagian D (Uraian). Khusus Bagian B (Menjodohkan), tuliskan petunjuk persis: 'Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!' (JANGAN pernah menyebut simbol <==> di dalam teks petunjuk). Pada setiap baris soalnya, WAJIB gunakan format: '1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]' dengan urutan jawaban sebelah kanan diacak.";
           } else if (params.bentuk_soal === 'Menjodohkan') {
-            extraPrompt += "\nWAJIB: Buat seluruh soal dalam bentuk MENJODOHKAN (tarik garis). Tuliskan petunjuk singkat (contoh: 'Pasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!'). Setiap baris pasangan WAJIB menggunakan format persis: '1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]' (contoh: '1. Kaca spion sepeda motor <==> a. cermin datar'). ACAK urutan jawaban di sebelah kanan agar tidak sejajar lurus dengan jawabannya, lalu tuliskan pasangan yang benar di bagian KUNCI JAWABAN di bawah.";
+            extraPrompt += "\nWAJIB: Buat seluruh soal dalam bentuk MENJODOHKAN (tarik garis). Tuliskan petunjuk persis: 'Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!' (JANGAN pernah menyebut simbol <==> di dalam teks petunjuk). Setiap baris pasangan WAJIB menggunakan format: '1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]' (contoh: '1. Kaca spion sepeda motor <==> a. cermin datar'). ACAK urutan jawaban di sebelah kanan agar tidak sejajar lurus dengan jawabannya, lalu tuliskan pasangan yang benar di bagian KUNCI JAWABAN di bawah.";
+          
+			
           } else if (params.bentuk_soal) {
             extraPrompt += `\nWAJIB: Buat seluruh soal dalam bentuk ${params.bentuk_soal}.`;
           }
-        } else if (levelPedagogyInstruction) {
+		  
+		  if (['asesmen_sumatif', 'bank_soal', 'asesmen_formatif'].includes(params.type)) {
+            extraPrompt += `\nWAJIB TAMBAHAN DI BAWAH KUNCI JAWABAN: Tepat di bawah bagian 'KUNCI JAWABAN', buat subjudul 'PEDOMAN PENSKORAN DAN CARA PENILAIAN' yang berisi:
+1. Tabel rincian skor per bagian (Jenis Soal, Jumlah Soal, Skor per Soal, dan Skor Maksimal tiap bagian serta Total Skor Maksimal). Untuk soal Uraian, jelaskan singkat kriteria skornya (misal: benar lengkap = skor penuh, kurang lengkap = setengah skor, salah/kosong = 0).
+2. Rumus jelas cara menghitung nilai akhir siswa: Nilai Akhir = (Total Skor Diperoleh ÷ Total Skor Maksimal) × 100.
+3. Satu contoh perhitungan singkat (misal: jika siswa mendapat skor sekian, maka nilainya sekian) agar guru langsung paham.
+4. Tabel singkat Kategori/Predikat Nilai (misal: 90–100 Sangat Baik, 75–89 Baik, 60–74 Cukup, <60 Perlu Bimbingan).`;
+          }
+		  
+		  
+		  
+       } else if (levelPedagogyInstruction) {
           extraPrompt = levelPedagogyInstruction;
+          if (['rpp', 'modul_ajar'].includes(params.type)) {
+            extraPrompt += `\nPENTING UNTUK BAGIAN SOAL DI RPP/MODUL AJAR: Jika menyertakan soal latihan/evaluasi, JANGAN menuliskan 'Kunci Jawaban' di bawah masing-masing butir soal. Kumpulkan seluruh kunci jawaban dalam satu bagian terpisah berjudul 'KUNCI JAWABAN' di paling bawah. Untuk tabel angka/nilai tempat, gunakan tabel Markdown biasa, bukan <svg>.`;
+          }
         }
 
        const formattedDocDate = params.doc_date ? formatIndoDate(params.doc_date) : '';
@@ -767,9 +783,29 @@ if (params.bentuk_soal === 'Campuran') {
           `${subjectStr} ${params.topic || ''} ${params.reference || ''} ${params.instructions || ''}`
         );
 
-        const svgInstruction = isVisualHeavySubject
-          ? `ILUSTRASI VISUAL SELEKTIF & RELEVAN: Sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">...</svg> HANYA pada butir soal atau bagian materi yang memang membutuhkan bantuan visual nyata (seperti pecahan, bangun datar/ruang, grafik, rangkaian listrik, diagram/bagan, atau sketsa benda yang dirujuk langsung oleh teks)—JANGAN memaksakan gambar pada setiap soal jika teksnya sudah jelas tanpa gambar. Pastikan SVG rapi, jelas, berlatar belakang putih (#fff), bergaya sketsa garis hitam-putih kontras tinggi (ramah cetak & fotokopi), dan memiliki label teks yang mudah dibaca. Kecuali diminta berwarna pada Instruksi Khusus, DILARANG menggunakan warna selain hitam (#000) dan putih (#fff), serta HINDARI membuat soal yang jawabannya bergantung pada perbedaan warna. KHUSUS BAGIAN YANG DIARSIR (PECAHAN/BANGUN): WAJIB gunakan pola arsiran garis miring <defs><pattern id="arsir1" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#000" stroke-width="1.5"/></pattern></defs> (gunakan id unik arsir1, arsir2, dst.). PENTING: Gambar setiap potongan/juring sebagai elemen <path> atau <rect> TERPISAH—JANGAN mengisi seluruh lingkaran dengan fill="url(#arsir1)"; beri fill="url(#arsir1)" HANYA pada potongan yang diarsir dan fill="#fff" pada potongan yang tidak diarsir agar jumlah bagian yang diarsir 100% sesuai dengan soal. JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`
-          : `ILUSTRASI VISUAL (OPSIONAL & SELEKTIF): Tidak semua mata pelajaran atau soal memerlukan gambar. JANGAN menyisipkan <svg> kecuali benar-benar diperlukan oleh konteks soal/materi (misalnya tabel/bagan sederhana atau ilustrasi yang secara eksplisit dibutuhkan/diminta). Jika memang perlu membuat <svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">...</svg>, gunakan gaya sketsa garis hitam-putih kontras tinggi (#000 di atas #fff) yang ramah cetak & fotokopi tanpa blok warna penuh, dan JANGAN membungkusnya dengan backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol matematika standar (×, ÷, √).`;
+const svgInstruction = isVisualHeavySubject
+          ? `STANDAR ILUSTRASI 2D BERWARNA PROFESIONAL (GAYA BUKU CETAK MODERN):
+- Sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="360" height="200" viewBox="0 0 360 200">...</svg> pada butir soal atau materi yang terbantu oleh visual 2D (pecahan, bangun datar/ruang, garis bilangan, jam analog, grafik/diagram batang, rangkaian listrik, siklus/bagan berpanah, atau sketsa konsep).
+- DESAIN 2D BERWARNA & RAPI:
+  1. Latar belakang lembut atau bingkai bersih: <rect x="4" y="4" width="352" height="192" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>.
+  2. Gunakan gaya 2D flat vector berwarna cerah namun harmonis ala buku pelajaran (misalnya biru #3b82f6/#93c5fd, hijau #10b981/#a7f3d0, kuning #f59e0b/#fde68a, merah/oranye #ef4444/#fdba74) dengan garis tepi tegas (stroke="#1e293b" stroke-width="2").
+  3. AREA AMAN: Letakkan seluruh objek dan label di dalam x=28 sampai 332 dan y=28 sampai 172 agar tidak ada bagian yang terpotong.
+  4. TIPOGRAFI: Gunakan font-family="Arial, sans-serif" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle". Beri jarak yang lega antara angka/label dengan garis agar TIDAK saling menumpuk.
+  5. KHUSUS PECAHAN / BAGIAN DIARSIR: Gambar setiap potongan/juring sebagai elemen <path> atau <rect> TERPISAH. Isi bagian yang diarsir dengan warna kontras jelas (misal fill="#3b82f6" atau fill="#f59e0b") dan bagian kosong dengan fill="#ffffff", keduanya bergaris tepi stroke="#1e293b" stroke-width="2", agar jumlah bagian yang diwarnai 100% akurat sesuai soal.
+  6. AKURASI: Semua angka ukuran, sudut, dan label di dalam SVG WAJIB 100% sama dengan teks soal.
+  7. DIAGRAM / BAGAN: Jika membuat bagan alur atau jaring-jaring makanan, gunakan kotak membulat (<rect rx="10">) yang lebarnya cukup lega agar teks TIDAK menyentuh/keluar garis, serta gambar garis panah (<line> dengan ujung panah) yang lengkap menghubungkan setiap tahap.
+  8. LARANGAN TABEL & TEKS PANJANG DI SVG: DILARANG menggambar tabel (seperti tabel nilai tempat, tabel data, atau daftar kolom) dan DILARANG menulis kalimat keterangan panjang di dalam <svg> karena teks akan terpotong. Untuk tabel nilai tempat atau data, WAJIB gunakan tabel Markdown biasa (| Puluh Ribu | Ribuan | Ratusan | Puluhan | Satuan |). Teks di dalam <svg> hanya boleh berupa label singkat (maksimal 2 kata atau angka).
+- JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol standar (×, ÷, √).`
+        
+		: `ILUSTRASI GAMBAR NYATA (SELEKTIF — GAYA BUKU PELAJARAN 2D):
+- Untuk mata pelajaran non-eksakta (PAI, PPKn, Bahasa Indonesia, Bahasa Inggris, IPS, atau kelas rendah), DILARANG menggunakan kode <svg> untuk menggambar manusia, hewan, atau adegan kegiatan.
+- Jika ada 1–2 butir soal yang benar-benar cocok menggunakan gambar (misalnya kegiatan tolong-menolong, sopan santun, ekspresi wajah, cuaca, atau benda sehari-hari), sisipkan gambar menggunakan format Markdown persis seperti ini:
+  ![Keterangan singkat dalam Bahasa Indonesia](https://image.pollinations.ai/prompt/DESKRIPSI_BAHASA_INGGRIS?width=480&height=280&nologo=true)
+- ATURAN URL GAMBAR:
+  1. Ganti DESKRIPSI_BAHASA_INGGRIS dengan deskripsi adegan yang jelas dalam Bahasa Inggris, pisahkan setiap kata dengan %20 (tanpa spasi dan tanpa tanda kurung), dan selalu akhiri dengan gaya buku anak/pelajaran.
+  2. Contoh benar: ![Siswa saling tolong-menolong](https://image.pollinations.ai/prompt/two%20indonesian%20elementary%20school%20students%20helping%20each%20other%20carry%20books%20in%20classroom%2C%20clean%202d%20textbook%20illustration%2C%20bright%20colors%2C%20white%20background?width=480&height=280&nologo=true)
+- Jika soal tidak membutuhkan gambar, jangan paksakan menyisipkan gambar.`;
+		
 
       const isAdminDoc = ['buku_tamu', 'buku_agenda', 'daftar_hadir', 'notulen_rapat', 'surat_tugas', 'surat_pemberitahuan', 'tata_tertib'].includes(params.type);
 
@@ -783,11 +819,14 @@ Rincian Data / Konteks: ${params.reference || '-'}
 Catatan Khusus: ${params.instructions || '-'}
 PENTING: JANGAN menulis ulang kop surat karena sistem sudah mencetak kop surat resmi instansi secara otomatis. Gunakan tata naskah dinas Indonesia yang baku, sopan, rapi, dan siap cetak. Untuk dokumen berbentuk formulir/daftar (Buku Tamu, Buku Agenda, Daftar Hadir), sajikan dalam bentuk tabel Markdown yang rapi dengan baris kosong siap diisi. JANGAN menyisipkan gambar atau kode <svg>. Berikan hasil langsung berupa isi dokumen tanpa basa-basi atau kalimat pembuka/penutup.`
           : `Anda adalah asisten AI profesional untuk guru di Indonesia. Buat draf ${params.type.replace(/_/g, ' ')}.
+Nama Penyusun / Guru: ${state.user?.name || '-'}
+Instansi / Sekolah: ${state.user?.school || '-'}
 Mata Pelajaran: ${params.subject || '-'}
 Fase/Kelas: ${params.level || '-'}
 Topik: ${params.topic || '-'}
 ${detailTambahan ? detailTambahan + '\n' : ''}Konteks/Referensi: ${params.reference || '-'}
 Instruksi Khusus: ${params.instructions || '-'}
+WAJIB: Jika dokumen memiliki bagian Informasi Umum / Identitas, isi 'Nama Penyusun' persis dengan "${state.user?.name || '-'}" dan 'Instansi' persis dengan "${state.user?.school || '-'}" (DILARANG menulis "Asisten AI").
 ${svgInstruction}
 ${extraPrompt}
 Berikan hasil langsung berupa isi dokumen yang terstruktur, rapi, dan siap digunakan tanpa basa-basi atau kalimat pembuka/penutup.`;
@@ -1292,39 +1331,38 @@ function renderShell() {
 
 
 
-// Fungsi mengambil total pengguna dengan Cache Sesi (Hemat Kuota Firestore)
+// Fungsi mengambil total pengguna dari 1 dokumen ringkasan (Aman & Hemat Kuota)
 async function fetchTopbarUserCount() {
   const badge = document.getElementById('topbar-user-badge');
   if (!badge) return;
 
-  const renderBadge = (count) => {
+  const renderBadge = (text) => {
     badge.innerHTML = `
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg> 
-      ${count} GURU AKTIF
+      ${text}
     `;
   };
 
   try {
-    // Cek apakah sudah pernah dihitung di sesi ini
     const cachedCount = sessionStorage.getItem('eduplan_active_users');
     if (cachedCount) {
-      renderBadge(cachedCount);
+      renderBadge(`${cachedCount} GURU AKTIF`);
       return;
     }
 
-    const usersSnap = await getDocs(collection(db, 'Users'));
-    let activeCount = 0;
-    usersSnap.forEach(docSnap => {
-      if (docSnap.data().active) activeCount++;
-    });
-    
-    sessionStorage.setItem('eduplan_active_users', String(activeCount));
-    renderBadge(activeCount);
+    const statsSnap = await getDoc(doc(db, 'Settings', 'stats'));
+    if (statsSnap.exists() && statsSnap.data().activeUsers) {
+      const count = statsSnap.data().activeUsers;
+      sessionStorage.setItem('eduplan_active_users', String(count));
+      renderBadge(`${count} GURU AKTIF`);
+    } else {
+      renderBadge('SISTEM AKTIF');
+    }
   } catch (error) {
-    console.warn("Gagal memuat jumlah pengguna:", error);
     badge.style.display = 'none';
   }
 }
+
 
 function setRoute(route, text, category = '') {
   state.route = route;
@@ -2233,12 +2271,13 @@ async function generate(form) {
 
   const userIdentifier = state.token || state.user?.email;
 
-  // 1. Cek Kesiapan (API Key, Saldo, Kuota) dengan Loading Spinner sesaat
+// 1. Cek Kesiapan, Buat Draf, & Pindah ke Editor dalam 1 Alur Mulus (Tanpa Kedip)
+  let newDocId = null;
   const canProceed = await run(async () => {
     const provRef = doc(db, "Providers", params.provider || 'gemini');
     const provSnap = await getDoc(provRef);
     if (!provSnap.exists() || !provSnap.data().key) {
-       setBusy(false); // Hentikan loading sebelum memunculkan popup
+       setBusy(false);
        await window.Swal.fire('Sistem AI Belum Siap', 'API Key belum dikonfigurasi. Hubungi Admin.', 'error');
        return false;
     }
@@ -2250,12 +2289,12 @@ async function generate(form) {
     if (userSnap.exists()) {
       const data = userSnap.data();
       if ((data.tokenBalance || 0) < tokenCost) {
-        setBusy(false); // Hentikan loading sebelum memunculkan popup
+        setBusy(false);
         await window.Swal.fire('Saldo Tidak Mencukupi', `Pembuatan dokumen ini memerlukan ${tokenCost} token.\nSaldo Anda saat ini: ${(data.tokenBalance||0).toLocaleString('id-ID')}.\n\nSilakan klik tombol Beli / Top-Up di Dashboard.`, 'warning');
         return false; 
       }
     } else {
-      setBusy(false); // Hentikan loading sebelum memunculkan popup
+      setBusy(false);
       await window.Swal.fire('Akses Ditolak', 'Akun tidak ditemukan. Silakan login ulang.', 'error');
       return false;
     }
@@ -2263,48 +2302,47 @@ async function generate(form) {
     const isQuotaOk = await checkQuotaBeforeGenerate(userIdentifier);
     if (!isQuotaOk) return false;
 
+    // 2. Langsung buat draf di database selama overlay loading masih aktif
+    const newDocRef = doc(collection(db, "Documents"));
+    newDocId = newDocRef.id;
+    const docData = {
+        id: newDocId,
+        owner: userIdentifier,
+        title: `Draf ${params.type.replace(/_/g, ' ')} - ${params.topic || 'Baru'}`,
+        type: params.type,
+        provider: params.provider || 'gemini',
+        subject: params.subject || '',
+        level: params.level || '',
+        duration: params.duration || '',
+        doc_date: params.doc_date ? formatIndoDate(params.doc_date) : '',
+        created: Date.now(),
+        updated: Date.now(),
+        revision: 1,
+        deleted: false,
+        favorite: false,
+        content: ""
+    };
+    await setDoc(newDocRef, docData);
+
+    // 3. Pindah ke Layar Editor SEBELUM loading ditutup (agar tidak kedip balik ke form)
+    state.editor = {doc: docData, text: ""};
+    state.documents.unshift(docData);
+    renderEditor();
+
     return true;
-  }, 'Menghubungkan ke server ...');
+  }, 'Menyiapkan ruang kerja AI...');
 
   if (!canProceed) return;
-
-  // 2. Buat Draf Dokumen Kosong di Database terlebih dahulu
-  const newDocRef = doc(collection(db, "Documents"));
-  const newDocId = newDocRef.id;
-  
-const docData = {
-      id: newDocId,
-      owner: userIdentifier,
-      title: `Draf ${params.type.replace(/_/g, ' ')} -${params.topic || 'Baru'}`,
-      type: params.type,
-      provider: params.provider || 'gemini',
-     subject: params.subject || '',
-      level: params.level || '',
-      duration: params.duration || '',
-      doc_date: params.doc_date ? formatIndoDate(params.doc_date) : '',
-      created: Date.now(),
-      updated: Date.now(),
-      revision: 1,
-      deleted: false,
-      favorite: false,
-      content: ""
-  };
-  
-  await setDoc(newDocRef, docData);
-
-  // 3. Pindah Langsung ke Layar Editor
-  state.editor = {doc: docData, text: ""};
-  state.documents.unshift(docData);
-  renderEditor();
 
   const editorArea = document.getElementById('editor-text');
   const statusLabel = document.getElementById('editor-status');
   const saveBtn = document.querySelector('[data-form="save-document"] button[type="submit"]');
   
   editorArea.value = ""; 
-  editorArea.disabled = true; // Kunci teks agar guru tidak ikut mengetik saat AI bekerja
+  editorArea.placeholder = "✦ AI sedang merancang struktur dan mulai menulis dokumen Anda, mohon tunggu sebentar...";
+  editorArea.disabled = true;
   saveBtn.disabled = true;
-  if (statusLabel) statusLabel.innerHTML = `<span style="color:#10b981; font-weight:bold;">● AI sedang menyusun...</span>`;
+  if (statusLabel) statusLabel.innerHTML = `<span style="color:#10b981; font-weight:bold;">● AI sedang menyusun dokumen...</span>`;
   
   // Matikan tombol ekspor selama mengetik agar tidak error
   document.querySelectorAll('[data-action="export"]').forEach(btn => btn.disabled = true);
@@ -2598,8 +2636,8 @@ async function svgToPngDataUrl(svgString) {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        canvas.width = width * 2;
-        canvas.height = height * 2;
+        canvas.width = width * 3;
+        canvas.height = height * 3;
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -2893,7 +2931,7 @@ async function exportDocument(format) {
         continue;
       }
       
-      if (tRow === '---' || tRow === '***' || tRow === '___' || tRow.startsWith('$')) continue;
+     if (tRow === '---' || tRow === '***' || tRow === '___' || tRow === '$$') continue;
 
       let cleanTextForMatch = tRow.replace(/[\*\_]/g, '').trim();
 
@@ -2932,7 +2970,7 @@ async function exportDocument(format) {
                 </table>
               </td>
               <td width="50%" style="width: 50%; text-align: center; border: none !important; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: bottom; line-height: 1.15; padding-left: 20px;">
-                Bangkalan, ..............................<br>
+                ......................., ..............................<br>
                 Guru Mata Pelajaran
                 <div style="height: 70px;"></div>
                 <table align="center" width="240" border="0" cellspacing="0" cellpadding="0" style="width: 240px !important; border-collapse: collapse; margin: 0 auto; border: none !important;">
@@ -3005,13 +3043,16 @@ async function exportDocument(format) {
         }
         
        let cleanRow = tRow.replace(/^([#>\s]+)/g, '').trim(); 
-        
+	   
+	   
+        cleanRow = cleanRow.replace(/\\left\b/gi, '').replace(/\\right\b/gi, '').replace(/\\cdot\b/gi, '×');
         cleanRow = cleanRow.replace(/\\times/gi, '×'); 
         cleanRow = cleanRow.replace(/\\dots/gi, '...'); 
         cleanRow = cleanRow.replace(/\\div/gi, '÷'); 
         cleanRow = cleanRow.replace(/\\leq/gi, '≤'); 
         cleanRow = cleanRow.replace(/\\geq/gi, '≥'); 
         cleanRow = cleanRow.replace(/\\pm/gi, '±'); 
+		cleanRow = cleanRow.replace(/\\text\{([^}]+)\}/g, '$1');
         cleanRow = cleanRow.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2');
         cleanRow = cleanRow.replace(/\\sqrt\{([^}]+)\}/g, '√($1)');
         cleanRow = cleanRow.replace(/\^2\b/g, '²').replace(/\^3\b/g, '³');
@@ -3060,16 +3101,23 @@ async function exportDocument(format) {
 
 // --- PENATA OTOMATIS SOAL MENJODOHKAN (TARIK GARIS) ---
         let matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
-        if (matchRow) {
-          let matchItems = [{ left: matchRow[1].trim(), right: matchRow[2].trim() }];
+        if (matchRow && !/^petunjuk/i.test(cleanRow)) {
+          const cleanMath = (str) => str
+            .replace(/\\times/gi, '×').replace(/\\div/gi, '÷')
+            .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2')
+            .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+            .replace(/\^2\b/g, '²').replace(/\^3\b/g, '³')
+            .replace(/[\$\\]/g, '');
+
+          let matchItems = [{ left: cleanMath(matchRow[1].trim()), right: cleanMath(matchRow[2].trim()) }];
           let nextIdx = i + 1;
 
           while (nextIdx < rows.length) {
             let nextClean = rows[nextIdx].trim().replace(/^([#>\s]+)/g, '').trim();
             if (nextClean === '') { nextIdx++; continue; }
             let nextMatch = nextClean.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
-            if (nextMatch) {
-              matchItems.push({ left: nextMatch[1].trim(), right: nextMatch[2].trim() });
+            if (nextMatch && !/^petunjuk/i.test(nextClean)) {
+              matchItems.push({ left: cleanMath(nextMatch[1].trim()), right: cleanMath(nextMatch[2].trim()) });
               nextIdx++;
             } else {
               break;
@@ -3168,7 +3216,7 @@ async function exportDocument(format) {
         let cleanUpper = cleanTextForMatch.toUpperCase();
         
         let isHeading = cleanTextForMatch.match(/^([A-Z]|[IVX]+)\.\s+/) || cleanUpper.match(/^(LAMPIRAN|ASESMEN|RUBRIK|KISI-KISI|LEMBAR KERJA)/);
-        let isMandatoryNewPage = forcePageBreak || cleanUpper.includes('KUNCI JAWABAN') || cleanUpper.includes('PEDOMAN PENSKORAN') || cleanUpper.includes('LEMBAR OBSERVASI') || cleanUpper.includes('RUBRIK') || cleanUpper.includes('KISI-KISI') || cleanUpper.includes('LAMPIRAN');
+       let isMandatoryNewPage = forcePageBreak || (cleanUpper.includes('KUNCI JAWABAN') && !cleanUpper.includes(':')) || cleanUpper.includes('LEMBAR OBSERVASI') || cleanUpper.includes('RUBRIK') || cleanUpper.includes('KISI-KISI') || cleanUpper.includes('LAMPIRAN');
 
         if (isMandatoryNewPage && cleanTextForMatch.length < 120) {
             isHeading = true;
@@ -3196,7 +3244,7 @@ async function exportDocument(format) {
           rawListText = rawListText.replace(/^>\s*/, '');
           let listText = formatMarkdown(escapeHTML(rawListText));
           
-          htmlRows.push(`<div style="margin-left: 28px; text-indent: -28px; margin-bottom: 4px; text-align: justify; font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.5;">${marker}&nbsp;&nbsp;${listText}</div>`);
+         htmlRows.push(`<div style="margin-left: 28px; text-indent: -28px; margin-bottom: 4px; text-align: justify; font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.5; page-break-after: avoid; break-after: avoid;">${marker}&nbsp;&nbsp;${listText}</div>`);
           contentCounter++; 
           
        } else if (cleanRow === '') {
@@ -3316,10 +3364,11 @@ const finalHTML = `
             text-align: justify;
           }
           @media print {
-            body { width: 100%; }
+            body { width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            svg, img { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             .no-print { display: none !important; }
             table { border-color: black; }
-            th { -webkit-print-color-adjust: exact; color-adjust: exact; background-color: #f2f2f2 !important; }
+            th { -webkit-print-color-adjust: exact; print-color-adjust: exact; background-color: #f2f2f2 !important; }
           }
         </style>
       </head>
@@ -3330,13 +3379,41 @@ const finalHTML = `
       </html>
     `;
 
-    if (format === 'pdf') {
+if (format === 'pdf') {
       const printWin = window.open('', '_blank');
       printWin.document.write(finalHTML);
       printWin.document.close();
       printWin.focus();
-      printWin.onload = function() { printWin.print(); };
-      setTimeout(() => { if (printWin.document.readyState === 'complete') printWin.print(); }, 800);
+
+      // Tunggu semua gambar (logo & ilustrasi AI) selesai dimuat sebelum mencetak
+      const waitImages = () => {
+        const imgs = Array.from(printWin.document.images || []);
+        if (!imgs.length) {
+          printWin.print();
+          return;
+        }
+        let done = false;
+        const triggerPrint = () => {
+          if (done) return;
+          done = true;
+          setTimeout(() => printWin.print(), 300);
+        };
+        const loaders = imgs.map(img => {
+          if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+          return new Promise(resolve => {
+            img.addEventListener('load', resolve, { once: true });
+            img.addEventListener('error', resolve, { once: true });
+          });
+        });
+        // Maksimal tunggu 12 detik agar tidak macet jika server gambar sedang lambat
+        Promise.race([
+          Promise.all(loaders),
+          new Promise(resolve => setTimeout(resolve, 12000))
+        ]).then(triggerPrint);
+      };
+
+      if (printWin.document.readyState === 'complete') waitImages();
+      else printWin.addEventListener('load', waitImages, { once: true });
       return;
     }
 
@@ -3752,6 +3829,8 @@ async function renderUsers() {
         </tr>
       `;
     });
+
+    setDoc(doc(db, 'Settings', 'stats'), { activeUsers: totalActive }, { merge: true }).catch(() => {});
 
     $('#content').innerHTML = `
       <style>
