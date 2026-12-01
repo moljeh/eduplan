@@ -2787,22 +2787,24 @@ async function buildNativeDocx(cfg) {
 
   const children = [];
 
-  // 1. KOP SURAT (dengan Logo Kiri / Kanan tertanam resmi)
+// 1. KOP SURAT (Lebar pasti A4 = 9072 DXA agar rapi di WPS HP & Laptop)
   const [leftLogo, rightLogo] = await Promise.all([
-    loadImageAsPng(cfg.logoLeftUrl, 72, 72),
-    loadImageAsPng(cfg.logoRightUrl, 72, 72)
+    loadImageAsPng(cfg.logoLeftUrl, 68, 68),
+    loadImageAsPng(cfg.logoRightUrl, 68, 68)
   ]);
 
-  let textPct = 100;
-  if (leftLogo) textPct -= 16;
-  if (rightLogo) textPct -= 16;
+  const PAGE_W = 9072; // Lebar area cetak A4 (21cm - margin kiri/kanan 2.5cm)
+  const LOGO_W = 1400;
+  const TEXT_W = PAGE_W - (leftLogo ? LOGO_W : 0) - (rightLogo ? LOGO_W : 0);
 
+  const kopColWidths = [];
   const kopCells = [];
   const kopCellBorders = { top: NO_BORDER, left: NO_BORDER, right: NO_BORDER, bottom: DOUBLE_BORDER };
 
   if (leftLogo) {
+    kopColWidths.push(LOGO_W);
     kopCells.push(new TableCell({
-      width: { size: 16, type: WidthType.PERCENTAGE },
+      width: { size: LOGO_W, type: WidthType.DXA },
       borders: kopCellBorders,
       verticalAlign: VerticalAlign.CENTER,
       margins: { top: 0, bottom: 100, left: 0, right: 60 },
@@ -2813,8 +2815,9 @@ async function buildNativeDocx(cfg) {
     }));
   }
 
+  kopColWidths.push(TEXT_W);
   kopCells.push(new TableCell({
-    width: { size: textPct, type: WidthType.PERCENTAGE },
+    width: { size: TEXT_W, type: WidthType.DXA },
     borders: kopCellBorders,
     verticalAlign: VerticalAlign.CENTER,
     margins: { top: 0, bottom: 100, left: 80, right: 80 },
@@ -2823,24 +2826,25 @@ async function buildNativeDocx(cfg) {
         alignment: AlignmentType.CENTER,
         spacing: { after: 40 },
         children: [
-          new TextRun({ text: String(cfg.schoolRegion || '').toUpperCase(), font: FONT, size: 28, bold: true }),
-          new TextRun({ text: String(cfg.schoolName || '').toUpperCase(), font: FONT, size: 30, bold: true, break: 1 })
+          new TextRun({ text: String(cfg.schoolRegion || '').toUpperCase(), font: FONT, size: 26, bold: true }),
+          new TextRun({ text: String(cfg.schoolName || '').toUpperCase(), font: FONT, size: 28, bold: true, break: 1 })
         ]
       }),
       new Paragraph({
         alignment: AlignmentType.CENTER,
         spacing: { after: 0 },
         children: [
-          new TextRun({ text: `Alamat : ${cfg.schoolAddress}`, font: FONT, size: 20 }),
-          new TextRun({ text: `Kontak : ${cfg.schoolPhone}, E-mail : ${cfg.userEmail}`, font: FONT, size: 20, break: 1 })
+          new TextRun({ text: `Alamat : ${cfg.schoolAddress}`, font: FONT, size: 19 }),
+          new TextRun({ text: `Kontak : ${cfg.schoolPhone}, E-mail : ${cfg.userEmail}`, font: FONT, size: 19, break: 1 })
         ]
       })
     ]
   }));
 
   if (rightLogo) {
+    kopColWidths.push(LOGO_W);
     kopCells.push(new TableCell({
-      width: { size: 16, type: WidthType.PERCENTAGE },
+      width: { size: LOGO_W, type: WidthType.DXA },
       borders: kopCellBorders,
       verticalAlign: VerticalAlign.CENTER,
       margins: { top: 0, bottom: 100, left: 60, right: 0 },
@@ -2852,7 +2856,8 @@ async function buildNativeDocx(cfg) {
   }
 
   children.push(new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: PAGE_W, type: WidthType.DXA },
+    columnWidths: kopColWidths,
     borders: NO_BORDERS,
     rows: [new TableRow({ cantSplit: true, children: kopCells })]
   }));
@@ -2867,33 +2872,34 @@ async function buildNativeDocx(cfg) {
       children: [new TextRun({ text: String(cfg.cleanExamTitle || '').toUpperCase(), font: FONT, size: 26, bold: true })]
     }));
 
+    const HALF_W = Math.floor(PAGE_W / 2);
     const makeBioLines = (pairs) => pairs.map(([k, v]) => new Paragraph({
+      alignment: AlignmentType.LEFT,
       spacing: { after: 40 },
-      children: [
-        new TextRun({ text: `${k}\t: ${v}`, font: FONT, size: 22 })
-      ],
-      tabStops: [{ type: 'left', position: 1550 }]
+      children: [new TextRun({ text: `${k}\t: ${v}`, font: FONT, size: 21 })],
+      tabStops: [{ type: 'left', position: 1450 }]
     }));
 
     children.push(new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
+      width: { size: PAGE_W, type: WidthType.DXA },
+      columnWidths: [HALF_W, HALF_W],
       borders: BOX_BORDERS,
       rows: [new TableRow({
         cantSplit: true,
         children: [
           new TableCell({
-            width: { size: 50, type: WidthType.PERCENTAGE },
-            margins: { top: 80, bottom: 80, left: 120, right: 100 },
+            width: { size: HALF_W, type: WidthType.DXA },
+            margins: { top: 80, bottom: 80, left: 100, right: 80 },
             children: makeBioLines([
-              ['Nama Siswa', '........................................'],
+              ['Nama Siswa', '.........................'],
               ['Kelas / Fase', cfg.kelasText],
-              ['Nomor Absen', '........................................'],
+              ['Nomor Absen', '.........................'],
               ['Mata Pelajaran', cfg.mapelText]
             ])
           }),
           new TableCell({
-            width: { size: 50, type: WidthType.PERCENTAGE },
-            margins: { top: 80, bottom: 80, left: 120, right: 100 },
+            width: { size: HALF_W, type: WidthType.DXA },
+            margins: { top: 80, bottom: 80, left: 100, right: 80 },
             children: makeBioLines([
               ['Hari / Tanggal', cfg.tanggalText],
               ['Waktu', cfg.waktuText],
@@ -2904,6 +2910,7 @@ async function buildNativeDocx(cfg) {
       })]
     }));
     children.push(new Paragraph({ spacing: { after: 140 }, children: [] }));
+
   } else {
     children.push(new Paragraph({
       alignment: AlignmentType.CENTER,
