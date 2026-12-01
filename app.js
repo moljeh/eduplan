@@ -48,10 +48,10 @@ export const auth = getAuth(app);
 
 const CONFIG = Object.freeze({
   SESSION_KEY: 'eduplan-session',
+  CACHE_KEY: 'eduplan-boot-cache',
   THEME_KEY: 'eduplan-theme',
   PAGE_SIZE: 12
 });
-
 const TITLES = {
   rpp: 'RPP', modul_ajar: 'Modul Ajar', atp: 'ATP', cp_rujukan: 'CP Rujukan',
   tp: 'TP', kktp: 'KKTP', lkpd: 'LKPD', prota: 'Prota', promes: 'Promes',
@@ -1058,6 +1058,7 @@ case 'updateProfile':
  * ========================================================================== */
 function clearSession() {
   localStorage.removeItem(CONFIG.SESSION_KEY);
+  localStorage.removeItem(CONFIG.CACHE_KEY);
   state.token = '';
   state.user = null;
   state.editor = null;
@@ -1194,6 +1195,16 @@ async function login(form) {
 
 function applyBoot(data) {
   Object.assign(state, {user: data.user, catalog: data.catalog, providers: data.providers, documents: data.documents, usage: data.usage});
+  try {
+    const safeCache = {
+      user: data.user,
+      catalog: data.catalog,
+      providers: (data.providers || []).map(({ id, model, enabled }) => ({ id, model, enabled })),
+      documents: data.documents,
+      usage: data.usage
+    };
+    localStorage.setItem(CONFIG.CACHE_KEY, JSON.stringify(safeCache));
+  } catch (_) {}
 }
 
 async function logout() {
@@ -1344,12 +1355,19 @@ function renderShell() {
 
 
 
-// Fungsi mengambil total pengguna dari 1 dokumen ringkasan (Aman & Hemat Kuota)
+// Fungsi mengambil total pengguna aktif (Khusus Admin)
 async function fetchTopbarUserCount() {
   const badge = document.getElementById('topbar-user-badge');
   if (!badge) return;
 
+  // Sembunyikan lencana jumlah user untuk akun non-admin (Guru)
+  if (!state.user || state.user.role !== 'admin') {
+    badge.style.display = 'none';
+    return;
+  }
+
   const renderBadge = (text) => {
+    badge.style.display = 'inline-flex';
     badge.innerHTML = `
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg> 
       ${text}
@@ -1364,12 +1382,18 @@ async function fetchTopbarUserCount() {
     }
 
     const statsSnap = await getDoc(doc(db, 'Settings', 'stats'));
-    if (statsSnap.exists() && statsSnap.data().activeUsers) {
+    if (statsSnap.exists() && statsSnap.data().activeUsers !== undefined) {
       const count = statsSnap.data().activeUsers;
       sessionStorage.setItem('eduplan_active_users', String(count));
       renderBadge(`${count} GURU AKTIF`);
     } else {
-      renderBadge('SISTEM AKTIF');
+      // Jika Settings/stats belum ada, Admin langsung hitung dari koleksi Users lalu simpan
+      const usersSnap = await getDocs(collection(db, 'Users'));
+      let count = 0;
+      usersSnap.forEach(d => { if (d.data().active !== false) count++; });
+      await setDoc(doc(db, 'Settings', 'stats'), { activeUsers: count }, { merge: true }).catch(() => {});
+      sessionStorage.setItem('eduplan_active_users', String(count));
+      renderBadge(`${count} GURU AKTIF`);
     }
   } catch (error) {
     badge.style.display = 'none';
@@ -1425,8 +1449,12 @@ async function navigate(route, category = '', isBack = false) {
   }
   
   if (route === 'dashboard') {
-    await run(async () => { applyBoot(await api('boot')); }, 'Menyinkronkan data...');
-    return renderDashboard();
+    renderDashboard();
+    api('boot').then(freshData => {
+      applyBoot(freshData);
+      if (state.route === 'dashboard') renderDashboard();
+    }).catch(() => {});
+    return;
   }
   if (route === 'category') return renderCategory(category);
   if (route === 'profile') return renderProfile();
@@ -1485,23 +1513,14 @@ function renderDashboard() {
       <h1>Selamat berkarya, ${escapeHTML(state.user.name)}.</h1>
       <p>Mulai dari perencanaan hingga refleksi. Buat draf perangkat ajar, sesuaikan isinya, lalu simpan dalam satu ruang kerja.</p>
       
-     <!-- TOMBOL BUAT DOKUMEN & TOP-UP DISEJAJARKAN DI SINI -->
-      <div class="row" style="display: flex; gap: 10px; width: 100%; align-items: center;">
-        <button type="button" class="btn btn-primary" data-action="navigate" data-route="category" data-category="perencanaan" style="flex: 1; justify-content: center; white-space: nowrap; padding: 12px 14px; font-size: 0.9rem;">
-          ✦ Buat dokumen baru
-        </button>
-        
-        <!-- Tombol Pilihan Top-Up (Memanggil fungsi showTopUpOptions) -->
-        <button type="button" onclick="showTopUpOptions('${state.user.email}')" style="flex: 1; background: rgba(255, 255, 255, 0.15); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.4); padding: 12px 14px; border-radius: 8px; font-size: 0.9rem; font-weight: 600; text-decoration: none; display: inline-flex; justify-content: center; align-items: center; gap: 6px; backdrop-filter: blur(5px); white-space: nowrap; cursor: pointer;" title="Pilih Paket Top-Up Token">
+      <div class="row" style="display: flex; gap: 10px; align-items: center;">
+        <button type="button" onclick="showTopUpOptions('${state.user.email}')" style="background: rgba(255, 255, 255, 0.15); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.4); padding: 12px 20px; border-radius: 8px; font-size: 0.9rem; font-weight: 600; text-decoration: none; display: inline-flex; justify-content: center; align-items: center; gap: 6px; backdrop-filter: blur(5px); white-space: nowrap; cursor: pointer;" title="Pilih Paket Top-Up Token">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> 
           Top-Up Saldo
         </button>
       </div>
-	 
-	 
     </section>
     
-    <!-- KARTU STATISTIK KEMBALI BERSIH 2x2 TANPA TOMBOL MENUTUPI TEKS -->
     <div class="grid" style="grid-template-columns: repeat(2, 1fr); gap: 16px;">
       ${stats.map(([name, value]) => `
         <div class="card" style="margin-bottom: 0; padding: 16px;">
@@ -1514,8 +1533,6 @@ function renderDashboard() {
     <section><h2 class="section-title">Apa yang ingin Anda buat?</h2><div class="grid">${cards}</div></section>
     <div class="notice">Verifikasi CP, regulasi, perhitungan, dan kalender pendidikan sebelum dipakai. Hindari memasukkan data pribadi siswa ke layanan AI.</div>
   </div>`;
-
-
 }
 
 
@@ -2284,93 +2301,118 @@ async function generate(form) {
 
   const userIdentifier = state.token || state.user?.email;
 
-// 1. Cek Kesiapan, Buat Draf, & Pindah ke Editor dalam 1 Alur Mulus (Tanpa Kedip)
+  // 1. LANGSUNG pindah ke layar Editor seketika saat tombol Generate diklik
+  const docData = {
+    id: '',
+    owner: userIdentifier,
+    title: `Draf ${params.type.replace(/_/g, ' ')} - ${params.topic || 'Baru'}`,
+    type: params.type,
+    provider: params.provider || 'gemini',
+    subject: params.subject || '',
+    level: params.level || '',
+    duration: params.duration || '',
+    doc_date: params.doc_date ? formatIndoDate(params.doc_date) : '',
+    created: Date.now(),
+    updated: Date.now(),
+    revision: 1,
+    deleted: false,
+    favorite: false,
+    content: ""
+  };
+
+  state.editor = { doc: docData, text: "" };
+  renderEditor();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  const editorArea = document.getElementById('editor-text');
+  const statusLabel = document.getElementById('editor-status');
+  const saveBtn = document.querySelector('[data-form="save-document"] button[type="submit"]');
+  const noticeBox = document.querySelector('#content .notice');
+
+  editorArea.value = "";
+  editorArea.placeholder = "✦ AI sedang menyusun dokumen Anda, mohon tunggu sebentar...";
+  editorArea.disabled = true;
+  if (saveBtn) saveBtn.disabled = true;
+  document.querySelectorAll('[data-action="export"]').forEach(btn => btn.disabled = true);
+  if (statusLabel) statusLabel.innerHTML = `<span style="color:#10b981; font-weight:bold;">● AI sedang menyusun dokumen...</span>`;
+
+  // Helper untuk menampilkan pesan kendala langsung di layar Editor
+  const showInlineError = (titleText, detailHtml, showTopUp = false) => {
+    editorArea.placeholder = titleText;
+    if (statusLabel) statusLabel.innerHTML = `<span style="color:#ef4444; font-weight:bold;">● ${escapeHTML(titleText)}</span>`;
+    if (noticeBox) {
+      noticeBox.style.background = '#fef2f2';
+      noticeBox.style.borderColor = '#fecaca';
+      noticeBox.style.color = '#991b1b';
+      noticeBox.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div><strong>${escapeHTML(titleText)}</strong><br>${detailHtml}</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${showTopUp ? `<button type="button" class="btn btn-primary btn-small" onclick="showTopUpOptions('${escapeHTML(state.user?.email || '')}')">+ Top-Up Saldo</button>` : ''}
+            <button type="button" class="btn btn-outline btn-small" data-action="generator" data-type="${escapeHTML(params.type)}">← Kembali ke Generator</button>
+          </div>
+        </div>
+      `;
+    }
+  };
+
+  // 2. Cek Provider, Saldo Token, & Kuota Harian di latar belakang
   let newDocId = null;
-  const canProceed = await run(async () => {
+  try {
     const provRef = doc(db, "Providers", params.provider || 'gemini');
     const provSnap = await getDoc(provRef);
     if (!provSnap.exists() || !provSnap.data().key) {
-       setBusy(false);
-       await window.Swal.fire('Sistem AI Belum Siap', 'API Key belum dikonfigurasi. Hubungi Admin.', 'error');
-       return false;
+      showInlineError('Sistem AI Belum Siap', 'API Key belum dikonfigurasi. Silakan hubungi Administrator.');
+      return;
     }
 
     const userRef = doc(db, 'Users', userIdentifier);
     let userSnap = await getDoc(userRef);
     if (!userSnap.exists() && state.user?.email) userSnap = await getDoc(doc(db, 'Users', state.user.email));
 
-    if (userSnap.exists()) {
-      const data = userSnap.data();
-      if ((data.tokenBalance || 0) < tokenCost) {
-        setBusy(false);
-        await window.Swal.fire('Saldo Tidak Mencukupi', `Pembuatan dokumen ini memerlukan ${tokenCost} token.\nSaldo Anda saat ini: ${(data.tokenBalance||0).toLocaleString('id-ID')}.\n\nSilakan klik tombol Beli / Top-Up di Dashboard.`, 'warning');
-        return false; 
-      }
-    } else {
-      setBusy(false);
-      await window.Swal.fire('Akses Ditolak', 'Akun tidak ditemukan. Silakan login ulang.', 'error');
-      return false;
+    if (!userSnap.exists()) {
+      showInlineError('Akses Ditolak', 'Akun tidak ditemukan. Silakan login ulang.');
+      return;
+    }
+
+    const userData = userSnap.data();
+    const currentBalance = userData.tokenBalance || 0;
+    if (currentBalance < tokenCost) {
+      showInlineError(
+        'Saldo Token Tidak Mencukupi',
+        `Pembuatan dokumen ini memerlukan <b>${tokenCost.toLocaleString('id-ID')} token</b>. Saldo Anda saat ini: <b>${currentBalance.toLocaleString('id-ID')} token</b>.`,
+        true
+      );
+      return;
     }
 
     const isQuotaOk = await checkQuotaBeforeGenerate(userIdentifier);
-    if (!isQuotaOk) return false;
+    if (!isQuotaOk) {
+      showInlineError('Batas Harian Tercapai', 'Batas klik generate harian Anda sudah habis. Silakan coba lagi besok.');
+      return;
+    }
 
-    // 2. Langsung buat draf di database selama overlay loading masih aktif
+    // 3. Buat draf resmi di Firestore
     const newDocRef = doc(collection(db, "Documents"));
     newDocId = newDocRef.id;
-    const docData = {
-        id: newDocId,
-        owner: userIdentifier,
-        title: `Draf ${params.type.replace(/_/g, ' ')} - ${params.topic || 'Baru'}`,
-        type: params.type,
-        provider: params.provider || 'gemini',
-        subject: params.subject || '',
-        level: params.level || '',
-        duration: params.duration || '',
-        doc_date: params.doc_date ? formatIndoDate(params.doc_date) : '',
-        created: Date.now(),
-        updated: Date.now(),
-        revision: 1,
-        deleted: false,
-        favorite: false,
-        content: ""
-    };
+    docData.id = newDocId;
     await setDoc(newDocRef, docData);
-
-    // 3. Pindah ke Layar Editor SEBELUM loading ditutup (agar tidak kedip balik ke form)
-    state.editor = {doc: docData, text: ""};
     state.documents.unshift(docData);
-    renderEditor();
+  } catch (err) {
+    showInlineError('Gagal Menghubungkan', escapeHTML(err.message || 'Periksa koneksi internet Anda lalu coba lagi.'));
+    return;
+  }
 
-    return true;
-  }, 'Menyiapkan ruang kerja AI...');
-
-  if (!canProceed) return;
-
-  const editorArea = document.getElementById('editor-text');
-  const statusLabel = document.getElementById('editor-status');
-  const saveBtn = document.querySelector('[data-form="save-document"] button[type="submit"]');
-  
-  editorArea.value = ""; 
-  editorArea.placeholder = "✦ AI sedang merancang struktur dan mulai menulis dokumen Anda, mohon tunggu sebentar...";
-  editorArea.disabled = true;
-  saveBtn.disabled = true;
-  if (statusLabel) statusLabel.innerHTML = `<span style="color:#10b981; font-weight:bold;">● AI sedang menyusun dokumen...</span>`;
-  
-  // Matikan tombol ekspor selama mengetik agar tidak error
-  document.querySelectorAll('[data-action="export"]').forEach(btn => btn.disabled = true);
-
-  // 4. Mulai Proses Streaming!
+  // 4. Mulai Proses Streaming AI ke layar Editor
   try {
     const result = await api('generate', {
-        ...params,
-        docId: newDocId,
-        onUpdate: (chunk) => {
-           // Tempel potongan teks secara langsung (*live*)
-           editorArea.value += chunk;
-           editorArea.scrollTop = editorArea.scrollHeight; // Auto scroll ke bawah
-           updateEditorStats();
-        }
+      ...params,
+      docId: newDocId,
+      onUpdate: (chunk) => {
+        editorArea.value += chunk;
+        editorArea.scrollTop = editorArea.scrollHeight;
+        updateEditorStats();
+      }
     });
 
     // 5. Potong Saldo & Buka Kunci Editor setelah selesai
@@ -2379,20 +2421,18 @@ async function generate(form) {
     state.editor.text = result.text;
     
     editorArea.disabled = false;
-    saveBtn.disabled = false;
+    if (saveBtn) saveBtn.disabled = false;
     document.querySelectorAll('[data-action="export"]').forEach(btn => btn.disabled = false);
     if (statusLabel) statusLabel.textContent = `Tersimpan otomatis · revisi 1`;
     updateEditorStats();
     
     EduNotify.toast(`Selesai! Saldo dipotong ${tokenCost} token.`);
-
   } catch (error) {
     editorArea.disabled = false;
-    saveBtn.disabled = false;
+    if (saveBtn) saveBtn.disabled = false;
     document.querySelectorAll('[data-action="export"]').forEach(btn => btn.disabled = false);
-    if (statusLabel) statusLabel.textContent = `Terjadi kesalahan.`;
+    showInlineError('Koneksi Terputus', escapeHTML(error.message || 'Gagal menerima respons dari AI.'));
     updateEditorStats();
-    window.Swal.fire('Koneksi Terputus', error.message, 'error');
   }
 }
 
@@ -5647,7 +5687,6 @@ function toggleTheme() {
 async function init() {
   document.documentElement.dataset.theme = localStorage.getItem(CONFIG.THEME_KEY) || 'light';
   
-  // DETEKSI SOROTAN TEKS UNTUK TOMBOL REFINE (DIPERBARUI) diletakkan di sini!
   document.addEventListener('selectionchange', () => {
     const editorArea = document.getElementById('editor-text');
     const refineBtn = document.getElementById('btn-refine-ai');
@@ -5680,7 +5719,6 @@ async function init() {
         openDocument(s.id, true);
       } 
       else if (s.action === 'navigate') {
-        // PERBAIKAN DI SINI: Jika riwayat mencatat kategori, panggil dengan benar
         if (s.route === 'category' && s.category) {
           navigate('category', s.category, true);
         } else {
@@ -5688,7 +5726,6 @@ async function init() {
         }
       }
     } else if (state.token) {
-      // Kembali ke dashboard jika tidak ada riwayat yang spesifik
       navigate('dashboard', '', true);
     }
   });
@@ -5702,22 +5739,53 @@ async function init() {
     if (!state.dirty) return;
     event.preventDefault(); event.returnValue = '';
   });
-  
-  renderLogin();
-  if (!state.token) return;
 
+  // Jika belum login / sudah logout, langsung tampilkan halaman login
+  if (!state.token) {
+    renderLogin();
+    return;
+  }
+
+  // Jika ada cache sesi, langsung masuk ke Dashboard tanpa layar login & tanpa loading
+  let bootedFromCache = false;
+  try {
+    const rawCache = localStorage.getItem(CONFIG.CACHE_KEY);
+    if (rawCache) {
+      const cached = JSON.parse(rawCache);
+      if (cached && cached.user && cached.catalog) {
+        Object.assign(state, cached);
+        renderShell();
+        history.replaceState({ action: 'navigate', route: 'dashboard' }, '');
+        renderDashboard();
+        bootedFromCache = true;
+      }
+    }
+  } catch (_) {}
+
+  // Verifikasi sesi Firebase & sinkronkan data terbaru secara diam-diam di latar belakang
   await auth.authStateReady();
   if (!auth.currentUser) {
     clearSession();
+    renderLogin();
     return;
   }
-  
-  await run(async () => {
-    applyBoot(await api('boot'));
-    renderShell(); 
-    history.replaceState({ action: 'navigate', route: 'dashboard' }, '');
-    renderDashboard();
-  }, 'Memulihkan sesi...');
+
+  try {
+    const freshData = await api('boot');
+    applyBoot(freshData);
+    if (!bootedFromCache) {
+      renderShell();
+      history.replaceState({ action: 'navigate', route: 'dashboard' }, '');
+      renderDashboard();
+    } else if (state.route === 'dashboard') {
+      renderDashboard();
+    }
+  } catch (error) {
+    if (!bootedFromCache) {
+      clearSession();
+      renderLogin();
+    }
+  }
 }
 
 
