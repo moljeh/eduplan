@@ -2583,12 +2583,9 @@ window.switchEditorTab = function(mode) {
   editWrap.style.display = isPreview ? 'none' : 'block';
   previewWrap.style.display = isPreview ? 'block' : 'none';
 
-  if (tabEdit) {
-    tabEdit.className = isPreview ? 'btn btn-outline btn-small' : 'btn btn-primary btn-small';
-  }
-  if (tabPreview) {
-    tabPreview.className = isPreview ? 'btn btn-primary btn-small' : 'btn btn-outline btn-small';
-  }
+  if (tabEdit) tabEdit.classList.toggle('is-active', !isPreview);
+  if (tabPreview) tabPreview.classList.toggle('is-active', isPreview);
+
   if (isPreview) {
     if (refineBtn) refineBtn.style.display = 'none';
     renderPaperPreview();
@@ -2779,9 +2776,26 @@ function renderPaperPreview() {
     }
   }
 
-  if (inTable) out.push('</tbody></table>');
+if (inTable) out.push('</tbody></table>');
   container.innerHTML = out.join('\n');
+  requestAnimationFrame(fitPaperPreview);
 }
+
+function fitPaperPreview() {
+  const wrap = document.getElementById('editor-preview-wrap');
+  const scaler = document.getElementById('editor-paper-scaler');
+  const paper = document.getElementById('editor-paper-body');
+  if (!wrap || !scaler || !paper || wrap.style.display === 'none') return;
+
+  const availableW = wrap.clientWidth - 24;
+  if (availableW <= 0) return;
+
+  const scale = Math.min(1, availableW / 794);
+  paper.style.transform = `scale(${scale})`;
+  scaler.style.width = `${Math.floor(794 * scale)}px`;
+  scaler.style.height = `${Math.ceil(paper.offsetHeight * scale)}px`;
+}
+window.addEventListener('resize', fitPaperPreview);
 
 function renderEditor() {
   setRoute('editor', 'Editor dokumen');
@@ -2796,7 +2810,101 @@ function renderEditor() {
      else displayProvider = 'EduPlan AI';
   }
   
-  $('#content').innerHTML = `<div class="stack">
+  $('#content').innerHTML = `
+  <style>
+    .edu-toolbar-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 14px 0 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    .edu-action-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .edu-action-grid .btn {
+      height: 40px;
+      min-height: 40px;
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      margin: 0;
+    }
+    .edu-seg-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .edu-seg-control {
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      background: var(--surface-alt, #f1f5f9);
+      border: 1px solid var(--line, #e2e8f0);
+      border-radius: 11px;
+    }
+    .edu-seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted, #64748b);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      min-height: 34px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+    .edu-seg-btn:hover {
+      color: var(--text, #0f172a);
+    }
+    .edu-seg-btn.is-active {
+      background: var(--primary, #5b4de0);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(91, 77, 224, 0.28);
+    }
+    @media (max-width: 640px) {
+      .edu-action-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .edu-action-grid .edu-btn-save {
+        grid-column: 1 / -1;
+      }
+      .edu-action-grid .btn {
+        width: 100%;
+        padding: 0 10px;
+        font-size: 12.5px;
+      }
+      .edu-seg-control {
+        width: 100%;
+      }
+      .edu-seg-btn {
+        padding: 8px 10px;
+        font-size: 12.5px;
+      }
+    }
+  </style>
+  <div class="stack">
     <div class="row between">
       <div><h1>Editor dokumen</h1><p class="muted mb-0">${escapeHTML(title(doc.type))} · ${escapeHTML(displayProvider)} · ${escapeHTML(doc.owner)}</p></div>
       ${button('← Riwayat', 'navigate', 'data-route="history"', 'btn-outline')}
@@ -2804,30 +2912,57 @@ function renderEditor() {
     <div class="notice">Anda dapat melihat pratinjau kertas atau menyunting draf di bawah ini sebelum mengunduhnya ke format PDF atau Microsoft Word (.docx).</div>
     <form class="card" data-form="save-document">
       ${field('title', 'Judul dokumen', doc.title, {required: true, max: 180})}
-      <div class="row mb-20">
-        <button class="btn btn-primary" type="submit">Simpan perubahan</button>
-        ${button('Unduh PDF', 'export', 'data-format="pdf"')}
-        ${button('Unduh Word', 'export', 'data-format="docx"')}
-        ${button('Salin teks', 'copy', '', 'btn-outline')}
-        
-        <!-- TOMBOL AI REFINE MELAYANG -->
-        <button type="button" data-action="refine-selected" id="btn-refine-ai" style="display: none; position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); z-index: 9999; background: linear-gradient(135deg, #a855f7, #6366f1); color: white; border: none; box-shadow: 0 10px 25px rgba(99, 102, 241, 0.5); padding: 12px 24px; border-radius: 50px; font-size: 14px; font-weight: bold; align-items: center; gap: 8px; cursor: pointer; transition: transform 0.2s;">
-           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path></svg>
-           Perbaiki Teks AI
-        </button>
 
-        ${button('✦ Jadikan Rujukan AI', 'use-as-reference', 'title="Buat dokumen lanjutan dari isi ini"', 'btn-outline')}
+      <div class="edu-toolbar-panel">
+        <!-- BARIS 1: TOMBOL AKSI UTAMA -->
+        <div class="edu-action-grid">
+          <button class="btn btn-primary edu-btn-save" type="submit">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+            Simpan perubahan
+          </button>
+          <button type="button" class="btn" data-action="export" data-format="pdf">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Unduh PDF
+          </button>
+          <button type="button" class="btn" data-action="export" data-format="docx">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            Unduh Word
+          </button>
+          <button type="button" class="btn btn-outline" data-action="copy">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            Salin teks
+          </button>
+          <button type="button" class="btn btn-outline" data-action="use-as-reference" title="Buat dokumen lanjutan dari isi ini">
+            ✦ Rujukan AI
+          </button>
+        </div>
+
+        <!-- BARIS 2: TAB MODE PRATINJAU KERTAS VS EDIT TEKS -->
+        <div class="edu-seg-row">
+          <div class="edu-seg-control" role="tablist" aria-label="Mode tampilan editor">
+            <button type="button" id="tab-editor-preview" class="edu-seg-btn ${hasContent ? 'is-active' : ''}" onclick="switchEditorTab('preview')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+              Pratinjau Kertas
+            </button>
+            <button type="button" id="tab-editor-edit" class="edu-seg-btn ${hasContent ? '' : 'is-active'}" onclick="switchEditorTab('edit')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+              Edit Teks
+            </button>
+          </div>
+        </div>
       </div>
 
-      <!-- TAB MODE TAMPILAN: PRATINJAU KERTAS VS EDIT TEKS -->
-      <div style="display:flex; gap:8px; margin-bottom:12px; align-items:center; flex-wrap:wrap;">
-        <button type="button" id="tab-editor-preview" class="btn ${hasContent ? 'btn-primary' : 'btn-outline'} btn-small" onclick="switchEditorTab('preview')">📄 Pratinjau Kertas</button>
-        <button type="button" id="tab-editor-edit" class="btn ${hasContent ? 'btn-outline' : 'btn-primary'} btn-small" onclick="switchEditorTab('edit')">✏️ Edit Teks</button>
-      </div>
+      <!-- TOMBOL AI REFINE MELAYANG -->
+      <button type="button" data-action="refine-selected" id="btn-refine-ai" style="display: none; position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); z-index: 9999; background: linear-gradient(135deg, #a855f7, #6366f1); color: white; border: none; box-shadow: 0 10px 25px rgba(99, 102, 241, 0.5); padding: 12px 24px; border-radius: 50px; font-size: 14px; font-weight: bold; align-items: center; gap: 8px; cursor: pointer; transition: transform 0.2s;">
+         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path></svg>
+         Perbaiki Teks AI
+      </button>
 
       <!-- WADAH PRATINJAU KERTAS A4 -->
-      <div id="editor-preview-wrap" style="display:${hasContent ? 'block' : 'none'}; background:#f1f5f9; border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:12px;">
-        <div id="editor-paper-body" style="background:#ffffff; color:#0f172a; max-width:794px; margin:0 auto; padding:32px 36px; border-radius:8px; box-shadow:0 4px 18px rgba(15,23,42,0.08); font-family:'Times New Roman', Times, serif; font-size:15px; line-height:1.6; max-height:72vh; overflow-y:auto;"></div>
+      <div id="editor-preview-wrap" style="display:${hasContent ? 'block' : 'none'}; background:#e2e8f0; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; max-height:78vh; overflow-y:auto; overflow-x:hidden;">
+        <div id="editor-paper-scaler" style="margin:0 auto; overflow:hidden;">
+          <div id="editor-paper-body" style="background:#ffffff; color:#0f172a; width:794px; min-height:1123px; padding:60px 72px; box-sizing:border-box; border-radius:2px; box-shadow:0 6px 24px rgba(15,23,42,0.16); font-family:'Times New Roman', Times, serif; font-size:15px; line-height:1.55; transform-origin:top left;"></div>
+        </div>
       </div>
 
       <!-- WADAH EDIT TEKS -->
