@@ -344,10 +344,14 @@ function setBusy(isBusy, message = 'Memproses...') {
       if (progressInterval) clearInterval(progressInterval);
       overlay.innerHTML = `
         <div style="background: var(--surface, #ffffff); border: 1px solid var(--line, #e2e8f0); padding: 24px 32px; border-radius: 16px; text-align: center; display: flex; flex-direction: column; align-items: center; box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.25);">
-          <style>
+          
+		  
+		  <style>
             @keyframes edu-spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
             .edu-spinner { width: 36px; height: 36px; border: 4px solid var(--line, #e0e7ff); border-top: 4px solid var(--primary, #6254dc); border-radius: 50%; animation: edu-spin 1s linear infinite; margin-bottom: 16px; }
           </style>
+		  
+		  
           <div class="edu-spinner"></div>
           <div style="font-size: 0.9rem; font-weight: 600; color: var(--text, #1e293b);">${escapeHTML(message)}</div>
         </div>
@@ -2781,21 +2785,71 @@ if (inTable) out.push('</tbody></table>');
   requestAnimationFrame(fitPaperPreview);
 }
 
-function fitPaperPreview() {
+let paperZoomFactor = 1; // 1 = mentok Full A4
+
+function applyPaperScale() {
   const wrap = document.getElementById('editor-preview-wrap');
+  const viewport = document.getElementById('editor-preview-viewport');
   const scaler = document.getElementById('editor-paper-scaler');
   const paper = document.getElementById('editor-paper-body');
-  if (!wrap || !scaler || !paper || wrap.style.display === 'none') return;
+  const label = document.getElementById('paper-zoom-label');
+  if (!wrap || !viewport || !scaler || !paper || wrap.style.display === 'none') return;
 
-  const availableW = wrap.clientWidth - 24;
-  if (availableW <= 0) return;
+  const availableW = Math.max(240, wrap.clientWidth - 24);
+  const baseScale = Math.min(1, availableW / 794);
+  const maxZoom = Math.max(2, 1.4 / baseScale);
 
-  const scale = Math.min(1, availableW / 794);
-  paper.style.transform = `scale(${scale})`;
-  scaler.style.width = `${Math.floor(794 * scale)}px`;
-  scaler.style.height = `${Math.ceil(paper.offsetHeight * scale)}px`;
+  paperZoomFactor = Math.min(maxZoom, Math.max(1, paperZoomFactor));
+  const finalScale = baseScale * paperZoomFactor;
+
+  paper.style.transform = `scale(${finalScale})`;
+  scaler.style.width = `${Math.floor(794 * finalScale)}px`;
+  scaler.style.height = `${Math.ceil(paper.offsetHeight * finalScale)}px`;
+
+  if (label) {
+    label.textContent = paperZoomFactor <= 1.01 ? 'Full A4' : `${Math.round(paperZoomFactor * 100)}%`;
+  }
 }
-window.addEventListener('resize', fitPaperPreview);
+
+window.zoomPaperPreview = function(delta) {
+  paperZoomFactor = delta === 0 ? 1 : paperZoomFactor + delta;
+  applyPaperScale();
+};
+
+function bindPaperPinchZoom() {
+  const viewport = document.getElementById('editor-preview-viewport');
+  if (!viewport || viewport.dataset.pinchBound) return;
+  viewport.dataset.pinchBound = '1';
+
+  let startDist = 0;
+  let startZoom = 1;
+  const getDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+  viewport.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      startDist = getDist(e.touches);
+      startZoom = paperZoomFactor;
+    }
+  }, { passive: true });
+
+  viewport.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && startDist > 0) {
+      e.preventDefault();
+      paperZoomFactor = startZoom * (getDist(e.touches) / startDist);
+      applyPaperScale();
+    }
+  }, { passive: false });
+
+  viewport.addEventListener('touchend', () => { startDist = 0; }, { passive: true });
+}
+
+function fitPaperPreview() {
+  paperZoomFactor = 1;
+  bindPaperPinchZoom();
+  applyPaperScale();
+}
+
+window.addEventListener('resize', applyPaperScale);
 
 function renderEditor() {
   setRoute('editor', 'Editor dokumen');
@@ -2810,8 +2864,26 @@ function renderEditor() {
      else displayProvider = 'EduPlan AI';
   }
   
-  $('#content').innerHTML = `
+ $('#content').innerHTML = `
   <style>
+    #content, #content .stack, #content .card {
+      min-width: 0 !important;
+      max-width: 100% !important;
+      box-sizing: border-box;
+    }
+    #editor-preview-wrap {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      overflow: hidden !important;
+      contain: inline-size;
+    }
+    #editor-preview-viewport {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      overflow: auto !important;
+    }
     .edu-toolbar-panel {
       display: flex;
       flex-direction: column;
@@ -2881,6 +2953,61 @@ function renderEditor() {
       color: #ffffff;
       box-shadow: 0 2px 6px rgba(91, 77, 224, 0.28);
     }
+	
+	.edu-seg-btn:focus {
+      outline: none;
+    }
+    .edu-seg-btn:focus-visible {
+      box-shadow: 0 0 0 2px rgba(91, 77, 224, 0.35);
+    }
+    .edu-format-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 10px;
+      background: var(--surface-alt, #f8fafc);
+      border: 1px solid var(--line, #e2e8f0);
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+    }
+    .edu-format-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted, #64748b);
+      margin-right: 4px;
+    }
+    .edu-format-btn {
+      height: 34px;
+      min-height: 34px;
+      padding: 0 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid var(--line, #e2e8f0);
+      background: var(--surface, #ffffff);
+      color: var(--text, #1e293b);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      margin: 0;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .edu-format-btn:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+    .edu-format-btn-ai {
+      margin-left: auto;
+      background: linear-gradient(135deg, #eeebff, #e0e7ff);
+      color: var(--primary, #5b4de0);
+      border-color: rgba(91, 77, 224, 0.35);
+    }
+	
+	
     @media (max-width: 640px) {
       .edu-action-grid {
         display: grid;
@@ -2902,6 +3029,30 @@ function renderEditor() {
         padding: 8px 10px;
         font-size: 12.5px;
       }
+	  
+	  
+	  .edu-format-bar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding: 10px;
+      }
+      .edu-format-label {
+        grid-column: 1 / -1;
+        margin: 0 0 2px 0;
+      }
+      .edu-format-btn {
+        width: 100%;
+        height: 36px;
+        min-height: 36px;
+        padding: 0 8px;
+      }
+      .edu-format-btn-ai {
+        grid-column: 1 / -1;
+        margin-left: 0;
+      }
+	  
+	  
     }
   </style>
   <div class="stack">
@@ -2958,22 +3109,35 @@ function renderEditor() {
          Perbaiki Teks AI
       </button>
 
-      <!-- WADAH PRATINJAU KERTAS A4 -->
-      <div id="editor-preview-wrap" style="display:${hasContent ? 'block' : 'none'}; background:#e2e8f0; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; max-height:78vh; overflow-y:auto; overflow-x:hidden;">
-        <div id="editor-paper-scaler" style="margin:0 auto; overflow:hidden;">
-          <div id="editor-paper-body" style="background:#ffffff; color:#0f172a; width:794px; min-height:1123px; padding:60px 72px; box-sizing:border-box; border-radius:2px; box-shadow:0 6px 24px rgba(15,23,42,0.16); font-family:'Times New Roman', Times, serif; font-size:15px; line-height:1.55; transform-origin:top left;"></div>
+<!-- WADAH PRATINJAU KERTAS A4 -->
+      <div id="editor-preview-wrap" style="display:${hasContent ? 'block' : 'none'}; width:100%; max-width:100%; box-sizing:border-box; background:#e2e8f0; border:1px solid var(--line); border-radius:12px; padding:10px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; padding:4px 8px; background:#ffffff; border-radius:8px; border:1px solid #cbd5e1;">
+          <small style="color:#475569; font-weight:600; font-size:12px;">Pratinjau A4</small>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" onclick="zoomPaperPreview(-0.25)" style="width:28px; height:28px; min-height:28px; padding:0; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; color:#0f172a; font-weight:700; cursor:pointer;">−</button>
+            <button type="button" id="paper-zoom-label" onclick="zoomPaperPreview(0)" style="height:28px; min-height:28px; padding:0 10px; border:1px solid #cbd5e1; border-radius:6px; background:#ffffff; color:#0f172a; font-size:12px; font-weight:600; cursor:pointer;" title="Reset ke Full A4">Full A4</button>
+            <button type="button" onclick="zoomPaperPreview(0.25)" style="width:28px; height:28px; min-height:28px; padding:0; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; color:#0f172a; font-weight:700; cursor:pointer;">+</button>
+          </div>
+        </div>
+        <div id="editor-preview-viewport" style="width:100%; max-height:70vh; overflow:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y;">
+          <div id="editor-paper-scaler" style="position:relative; margin:0 auto; overflow:hidden;">
+            <div id="editor-paper-body" style="position:absolute; top:0; left:0; background:#ffffff; color:#0f172a; width:794px; min-height:1123px; padding:60px 72px; box-sizing:border-box; border-radius:2px; box-shadow:0 6px 24px rgba(15,23,42,0.16); font-family:'Times New Roman', Times, serif; font-size:15px; line-height:1.55; transform-origin:top left;"></div>
+          </div>
         </div>
       </div>
 
       <!-- WADAH EDIT TEKS -->
       <div id="editor-edit-wrap" style="display:${hasContent ? 'none' : 'block'};">
-        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 8px 12px; background: var(--surface-alt); border: 1px solid var(--line); border-bottom: none; border-radius: 10px 10px 0 0;">
-          <small class="muted" style="margin-right: 6px; font-weight: 600;">Format Cepat:</small>
-          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('bold')" title="Teks Tebal"><b>B</b> Tebal</button>
-          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('italic')" title="Teks Miring"><i>I</i> Miring</button>
-          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('heading')" title="Subjudul Baru">H Judul Bagian</button>
-          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('table')" title="Sisipkan Tabel">+ Tabel</button>
-          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="triggerAIImage()" title="Buat Gambar Ilustrasi dengan AI" style="background: linear-gradient(135deg, #eeebff, #e0e7ff); color: var(--primary); border-color: var(--primary);">🏞️ Gambar AI</button>
+       <div class="edu-format-bar">
+          <span class="edu-format-label">Format Cepat</span>
+          <button type="button" class="edu-format-btn" onmousedown="event.preventDefault()" onclick="insertEditorFormat('bold')" title="Teks Tebal"><b>B</b> Tebal</button>
+          <button type="button" class="edu-format-btn" onmousedown="event.preventDefault()" onclick="insertEditorFormat('italic')" title="Teks Miring"><i>I</i> Miring</button>
+          <button type="button" class="edu-format-btn" onmousedown="event.preventDefault()" onclick="insertEditorFormat('heading')" title="Subjudul Baru"><b>H</b> Judul Bagian</button>
+          <button type="button" class="edu-format-btn" onmousedown="event.preventDefault()" onclick="insertEditorFormat('table')" title="Sisipkan Tabel">+ Tabel</button>
+          <button type="button" class="edu-format-btn edu-format-btn-ai" onmousedown="event.preventDefault()" onclick="triggerAIImage()" title="Buat Gambar Ilustrasi dengan AI">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            Gambar AI
+          </button>
         </div>
 
         <label class="field" style="margin-top: 0;">
@@ -5217,15 +5381,10 @@ async function checkQuotaBeforeGenerate(userEmail) {
          usedToday = 0; 
       }
       
-     if (usedToday >= dailyQuota) {
+    if (usedToday >= dailyQuota) {
          return false;
       }
       if (tokenBalance <= 0) {
-         return false;
-      }
-      if (tokenBalance <= 0) {
-         setBusy(false);
-         await window.Swal.fire('Saldo Habis', 'Saldo token AI habis. Silakan hubungi admin untuk Top-Up.', 'error');
          return false;
       }
       return true;
