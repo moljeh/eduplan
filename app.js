@@ -2679,7 +2679,7 @@ function buildWordMhtml(htmlString) {
     /src=["']data:image\/(png|jpeg|jpg|gif|webp);base64,([^"']+)["']/gi,
     (match, ext, base64Data) => {
       const cleanExt = ext.toLowerCase() === 'jpg' ? 'jpeg' : ext.toLowerCase();
-      const location = `file:///C:/eduplan/img_${imgIndex++}.${cleanExt}`;
+     const location = `img_${imgIndex++}.${cleanExt}`;
       const wrappedBase64 = base64Data.replace(/\s+/g, '').replace(/(.{76})/g, '$1\r\n');
       parts.push(
         `--${boundary}\r\n` +
@@ -2704,7 +2704,7 @@ function buildWordMhtml(htmlString) {
     `MIME-Version: 1.0\r\n` +
     `Content-Type: multipart/related; boundary="${boundary}"\r\n\r\n` +
     `--${boundary}\r\n` +
-    `Content-Location: file:///C:/eduplan/document.html\r\n` +
+   `Content-Location: document.html\r\n` +
     `Content-Transfer-Encoding: base64\r\n` +
     `Content-Type: text/html; charset="utf-8"\r\n\r\n` +
     `${htmlBase64}\r\n` +
