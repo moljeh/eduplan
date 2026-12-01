@@ -794,25 +794,23 @@ if (params.bentuk_soal === 'Campuran') {
           params.semester ? `Semester: ${params.semester}` : ''
         ].filter(Boolean).join('\n');
 
-        const isVisualHeavySubject = /\b(matematika|ipas|ipa|fisika|kimia|biologi|geografi|informatika|tik|denah|peta|grafik|pecahan|bangun datar|bangun ruang|rangkaian listrik|ekosistem|tata surya)\b/i.test(
+       const isVisualHeavySubject = /\b(matematika|ipas|ipa|fisika|kimia|biologi|geografi|informatika|tik|denah|peta|grafik|pecahan|bangun datar|bangun ruang|rangkaian listrik|ekosistem|tata surya)\b/i.test(
           `${subjectStr} ${params.topic || ''}`
         );
 
-const svgInstruction = isVisualHeavySubject
-          ? `STANDAR ILUSTRASI 2D BERWARNA PROFESIONAL (GAYA BUKU CETAK MODERN):
-- Sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="360" height="200" viewBox="0 0 360 200">...</svg> pada butir soal atau materi yang terbantu oleh visual 2D (pecahan, bangun datar/ruang, garis bilangan, jam analog, grafik/diagram batang, rangkaian listrik, siklus/bagan berpanah, atau sketsa konsep).
-- DESAIN 2D BERWARNA & RAPI:
-  1. Latar belakang lembut atau bingkai bersih: <rect x="4" y="4" width="352" height="192" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>.
-  2. Gunakan gaya 2D flat vector berwarna cerah namun harmonis ala buku pelajaran (misalnya biru #3b82f6/#93c5fd, hijau #10b981/#a7f3d0, kuning #f59e0b/#fde68a, merah/oranye #ef4444/#fdba74) dengan garis tepi tegas (stroke="#1e293b" stroke-width="2").
-  3. AREA AMAN: Letakkan seluruh objek dan label di dalam x=28 sampai 332 dan y=28 sampai 172 agar tidak ada bagian yang terpotong.
-  4. TIPOGRAFI: Gunakan font-family="Arial, sans-serif" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle". Beri jarak yang lega antara angka/label dengan garis agar TIDAK saling menumpuk.
-  5. KHUSUS PECAHAN / BAGIAN DIARSIR: Gambar setiap potongan/juring sebagai elemen <path> atau <rect> TERPISAH. Isi bagian yang diarsir dengan warna kontras jelas (misal fill="#3b82f6" atau fill="#f59e0b") dan bagian kosong dengan fill="#ffffff", keduanya bergaris tepi stroke="#1e293b" stroke-width="2", agar jumlah bagian yang diwarnai 100% akurat sesuai soal.
-  6. AKURASI: Semua angka ukuran, sudut, dan label di dalam SVG WAJIB 100% sama dengan teks soal.
-  7. DIAGRAM / BAGAN: Jika membuat bagan alur atau jaring-jaring makanan, gunakan kotak membulat (<rect rx="10">) yang lebarnya cukup lega agar teks TIDAK menyentuh/keluar garis, serta gambar garis panah (<line> dengan ujung panah) yang lengkap menghubungkan setiap tahap.
-  8. LARANGAN TABEL & TEKS PANJANG DI SVG: DILARANG menggambar tabel (seperti tabel nilai tempat, tabel data, atau daftar kolom) dan DILARANG menulis kalimat keterangan panjang di dalam <svg> karena teks akan terpotong. Untuk tabel nilai tempat atau data, WAJIB gunakan tabel Markdown biasa (| Puluh Ribu | Ribuan | Ratusan | Puluhan | Satuan |). Teks di dalam <svg> hanya boleh berupa label singkat (maksimal 2 kata atau angka).
+        const svgInstruction = isVisualHeavySubject
+          ? `STANDAR ILUSTRASI 2D MINIMALIS GAYA BUKU CETAK MODERN:
+- Sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="320" height="190" viewBox="0 0 320 190">...</svg> pada butir soal atau materi yang membutuhkan visual 2D presisi (bangun datar/ruang, pecahan, garis bilangan, jam analog, diagram batang, rangkaian listrik, atau bagan berpanah).
+- DESAIN BERSIH MENYATU DENGAN KERTAS:
+  1. DILARANG menggambar bingkai kotak luar atau latar abu-abu (<rect> pembungkus). Biarkan latar belakang transparan/putih bersih menyatu langsung dengan kertas.
+  2. Gunakan gaya vektor buku pelajaran modern yang minimalis: isi bangun dengan warna pastel lembut (biru muda #e0f2fe, hijau muda #dcfce7, kuning lembut #fef3c7, atau merah muda #fee2e2) dan garis tepi tegas rapi (stroke="#0f172a" stroke-width="2").
+  3. AREA AMAN: Letakkan seluruh objek dan label angka di dalam x=30 sampai 290 dan y=25 sampai 165 agar tidak ada teks/garis yang terpotong.
+  4. TIPOGRAFI PRESISI: Gunakan font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#0f172a" text-anchor="middle". Beri jarak yang cukup antara angka ukuran dan sisi bangun agar tidak pernah menumpuk.
+  5. TANDA GEOMETRI: Jika menggambar bangun sama kaki/sama sisi/siku-siku, tambahkan tanda garis sama panjang kecil atau kotak sudut siku-siku yang presisi.
+  6. KHUSUS PECAHAN / BAGIAN DIARSIR: Gambar setiap potongan sebagai elemen <path> atau <rect> TERPISAH. Isi bagian diarsir dengan #38bdf8 atau #60a5fa dan bagian kosong dengan #ffffff, bergaris tepi stroke="#0f172a" stroke-width="1.8", agar jumlah potongan 100% akurat.
+  7. AKURASI & LARANGAN TABEL DI SVG: Semua angka di dalam SVG WAJIB 100% sama dengan teks soal. DILARANG menggambar tabel data/nilai tempat atau kalimat panjang di dalam <svg> (gunakan tabel Markdown biasa).
 - JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol standar (×, ÷, √).`
-        
-		: `ATURAN VISUAL (NON-EKSAKTA):
+          : `ATURAN VISUAL (NON-EKSAKTA):
 - DILARANG menyisipkan kode <svg> maupun URL gambar eksternal untuk mata pelajaran ini karena benda nyata (seperti alat olahraga, hewan, tumbuhan, buah, atau manusia) sulit digambar rapi dengan kode vektor sederhana.
 - Buat seluruh soal berbasis teks yang jelas, konkret, dan deskriptif tanpa perlu merujuk pada gambar.`;
 		
@@ -2422,6 +2420,8 @@ async function generate(form) {
     document.querySelectorAll('[data-action="export"]').forEach(btn => btn.disabled = false);
     if (statusLabel) statusLabel.textContent = `Tersimpan otomatis · revisi 1`;
     updateEditorStats();
+	
+	window.switchEditorTab('preview');
     
     EduNotify.toast(`Selesai! Saldo dipotong ${tokenCost} token.`);
   } catch (error) {
@@ -2571,9 +2571,222 @@ window.insertEditorFormat = function(type) {
   updateEditorStats();
 };
 
+window.switchEditorTab = function(mode) {
+  const editWrap = document.getElementById('editor-edit-wrap');
+  const previewWrap = document.getElementById('editor-preview-wrap');
+  const tabEdit = document.getElementById('tab-editor-edit');
+  const tabPreview = document.getElementById('tab-editor-preview');
+  const refineBtn = document.getElementById('btn-refine-ai');
+  if (!editWrap || !previewWrap) return;
+
+  const isPreview = mode === 'preview';
+  editWrap.style.display = isPreview ? 'none' : 'block';
+  previewWrap.style.display = isPreview ? 'block' : 'none';
+
+  if (tabEdit) {
+    tabEdit.className = isPreview ? 'btn btn-outline btn-small' : 'btn btn-primary btn-small';
+  }
+  if (tabPreview) {
+    tabPreview.className = isPreview ? 'btn btn-primary btn-small' : 'btn btn-outline btn-small';
+  }
+  if (isPreview) {
+    if (refineBtn) refineBtn.style.display = 'none';
+    renderPaperPreview();
+  }
+};
+
+function renderPaperPreview() {
+  const container = document.getElementById('editor-paper-body');
+  const editorEl = document.getElementById('editor-text');
+  const titleInput = document.querySelector('[data-form="save-document"] input[name="title"]');
+  if (!container || !editorEl) return;
+
+  const rawText = editorEl.value || '';
+  const docTitle = (titleInput ? titleInput.value : state.editor?.doc?.title) || 'Dokumen';
+  const docMeta = state.editor?.doc || {};
+
+  if (!rawText.trim()) {
+    container.innerHTML = `<p style="text-align:center; color:#64748b; padding:40px 0;">Belum ada isi dokumen untuk ditampilkan.</p>`;
+    return;
+  }
+
+  const cleanMath = (str) => String(str || '')
+    .replace(/\\left\b/gi, '').replace(/\\right\b/gi, '').replace(/\\cdot\b/gi, '×')
+    .replace(/\\times/gi, '×').replace(/\\dots/gi, '...').replace(/\\div/gi, '÷')
+    .replace(/\\leq/gi, '≤').replace(/\\geq/gi, '≥').replace(/\\pm/gi, '±')
+    .replace(/\\text\{([^}]+)\}/g, '$1')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2')
+    .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+    .replace(/\^2\b/g, '²').replace(/\^3\b/g, '³')
+    .replace(/[\$\\]/g, '');
+
+  const formatInline = (text) => escapeHTML(cleanMath(text))
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>');
+
+  // Ekstrak semua <svg> agar dirender utuh di atas kertas putih
+  const svgBlocks = [];
+  const normalized = rawText
+    .replace(/```(?:svg|xml|html)?\s*(<svg[\s\S]*?<\/svg>)\s*```/gi, '$1')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, (m) => {
+      const idx = svgBlocks.length;
+      svgBlocks.push(m);
+      return `\n[[SVG_PREVIEW_${idx}]]\n`;
+    });
+
+  const rows = normalized.split('\n');
+  const out = [];
+  let inTable = false;
+  let isHead = true;
+
+  // Header judul kertas
+  const cleanExamTitle = docTitle.replace(/^Draf\s+/i, '').trim();
+  const isExamDoc = ['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'lkpd'].includes(docMeta.type);
+
+  out.push(`
+    <div style="text-align:center; border-bottom:3px double #0f172a; padding-bottom:10px; margin-bottom:18px;">
+      <div style="font-size:15px; font-weight:700; text-transform:uppercase; letter-spacing:0.3px;">${escapeHTML(state.user?.region || 'PEMERINTAH PROVINSI / KABUPATEN')}</div>
+      <div style="font-size:17px; font-weight:800; text-transform:uppercase;">${escapeHTML(state.user?.school || 'EDUPLAN AI')}</div>
+      <div style="font-size:12px; color:#334155; margin-top:2px;">${escapeHTML(state.user?.address || '')}</div>
+    </div>
+    <h2 style="text-align:center; font-size:16px; font-weight:700; text-transform:uppercase; margin:0 0 14px 0;">${escapeHTML(isExamDoc ? cleanExamTitle : docTitle)}</h2>
+  `);
+
+  if (isExamDoc) {
+    out.push(`
+      <table style="width:100%; border-collapse:collapse; border:1px solid #0f172a; margin-bottom:18px; font-size:13.5px;">
+        <tr>
+          <td style="width:50%; border:1px solid #0f172a; padding:8px 10px; vertical-align:top;">
+            <div>Nama Siswa : ....................................</div>
+            <div>Kelas / Fase : ${escapeHTML(docMeta.level || '........................')}</div>
+            <div>Mata Pelajaran : ${escapeHTML(docMeta.subject || '........................')}</div>
+          </td>
+          <td style="width:50%; border:1px solid #0f172a; padding:8px 10px; vertical-align:top;">
+            <div>Hari / Tanggal : ${escapeHTML(docMeta.doc_date || '........................')}</div>
+            <div>Waktu : ${escapeHTML(docMeta.duration || '............ Menit')}</div>
+            <div>Nilai : </div>
+          </td>
+        </tr>
+      </table>
+    `);
+  }
+
+  for (let i = 0; i < rows.length; i++) {
+    const tRow = rows[i].trim();
+
+    const svgPh = tRow.match(/^\[\[SVG_PREVIEW_(\d+)\]\]$/);
+    if (svgPh) {
+      if (inTable) { out.push('</tbody></table>'); inTable = false; isHead = true; }
+      out.push(`<div style="display:flex; justify-content:center; margin:14px 0; overflow-x:auto;">${svgBlocks[Number(svgPh[1])]}</div>`);
+      continue;
+    }
+
+    if (tRow === '---' || tRow === '***' || tRow === '___' || tRow === '$$') continue;
+
+    // Tabel Markdown
+    if (tRow.startsWith('|') && tRow.endsWith('|')) {
+      if (tRow.match(/^\|[\s\-\:]+\|/)) continue;
+      if (!inTable) {
+        out.push(`<table style="width:100%; border-collapse:collapse; margin:12px 0 16px 0; font-size:13.5px;">`);
+        inTable = true;
+        isHead = true;
+      }
+      let cells = tRow.split('|');
+      if (cells[0].trim() === '') cells.shift();
+      if (cells[cells.length - 1].trim() === '') cells.pop();
+      const tag = isHead ? 'th' : 'td';
+      const cellStyle = isHead
+        ? 'border:1px solid #0f172a; padding:7px 10px; background:#f1f5f9; font-weight:700; text-align:center;'
+        : 'border:1px solid #0f172a; padding:7px 10px; vertical-align:top;';
+      const rowHtml = `<tr>${cells.map(c => `<${tag} style="${cellStyle}">${formatInline(c.trim()) || '&nbsp;'}</${tag}>`).join('')}</tr>`;
+      if (isHead) { out.push(`<thead>${rowHtml}</thead><tbody>`); isHead = false; }
+      else out.push(rowHtml);
+      continue;
+    } else if (inTable) {
+      out.push('</tbody></table>');
+      inTable = false;
+      isHead = true;
+    }
+
+    const cleanRow = tRow.replace(/^([#>\s]+)/g, '').trim();
+    if (!cleanRow) { out.push('<div style="height:6px;"></div>'); continue; }
+
+    // Menjodohkan (<==>)
+    const matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
+    if (matchRow && !/^petunjuk/i.test(cleanRow)) {
+      const items = [{ l: matchRow[1].trim(), r: matchRow[2].trim() }];
+      let n = i + 1;
+      while (n < rows.length) {
+        const nc = rows[n].trim().replace(/^([#>\s]+)/g, '').trim();
+        if (!nc) { n++; continue; }
+        const nm = nc.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
+        if (nm && !/^petunjuk/i.test(nc)) { items.push({ l: nm[1].trim(), r: nm[2].trim() }); n++; }
+        else break;
+      }
+      out.push(`<table style="width:100%; border-collapse:collapse; margin:10px 0 16px 0;">${items.map(it => `
+        <tr>
+          <td style="width:40%; padding:8px 6px;">${formatInline(it.l)}</td>
+          <td style="width:4%; text-align:center;">■</td>
+          <td style="width:14%;"></td>
+          <td style="width:4%; text-align:center;">■</td>
+          <td style="width:38%; padding:8px 6px;">${formatInline(it.r)}</td>
+        </tr>`).join('')}</table>`);
+      i = n - 1;
+      continue;
+    }
+
+    // Pilihan Ganda (A., B., C., D., E.)
+    const mcStart = cleanRow.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
+    if (mcStart && mcStart[1].toUpperCase() === 'A') {
+      const mcItems = [{ label: 'A.', text: mcStart[2].trim() }];
+      let n = i + 1;
+      const expected = ['B', 'C', 'D', 'E'];
+      let pos = 0;
+      while (n < rows.length && pos < expected.length) {
+        const nc = rows[n].trim().replace(/^([#>\s]+)/g, '').trim();
+        if (!nc) { n++; continue; }
+        const nm = nc.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
+        if (nm && nm[1].toUpperCase() === expected[pos]) {
+          mcItems.push({ label: nm[1].toUpperCase() + '.', text: nm[2].trim() });
+          pos++; n++;
+        } else break;
+      }
+      if (mcItems.length >= 2) {
+        const maxLen = Math.max(...mcItems.map(it => it.text.replace(/\*\*/g, '').length));
+        const cols = (maxLen <= 18 && mcItems.length <= 4) ? mcItems.length : (maxLen <= 42 ? 2 : 1);
+        out.push(`<div style="display:grid; grid-template-columns:repeat(${cols}, minmax(0,1fr)); gap:4px 16px; margin:4px 0 14px 26px;">
+          ${mcItems.map(it => `<div><strong>${it.label}</strong> ${formatInline(it.text)}</div>`).join('')}
+        </div>`);
+        i = n - 1;
+        continue;
+      }
+    }
+
+    const plainUpper = cleanRow.replace(/[\*\_]/g, '').toUpperCase();
+    const isHeading = /^([A-Z]|[IVX]+)\.\s+/.test(plainUpper) || /^(BAGIAN\s+[A-D]|KUNCI JAWABAN|PEDOMAN PENSKORAN|PETUNJUK PENGERJAAN|LAMPIRAN|RUBRIK|KISI-KISI)/.test(plainUpper);
+    const listMatch = cleanRow.match(/^([0-9]+\.|[a-z][\.\)]|\-|\*)\s+(.+)$/i);
+    const hasArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanRow);
+
+    if (isHeading && cleanRow.length < 120) {
+      out.push(`<h3 style="font-size:15px; font-weight:700; text-transform:uppercase; margin:18px 0 8px 0; color:#0f172a;">${formatInline(cleanRow)}</h3>`);
+    } else if (hasArabic) {
+      out.push(`<div dir="rtl" style="text-align:right; font-size:20px; line-height:1.9; margin:8px 0;">${formatInline(cleanRow)}</div>`);
+    } else if (listMatch) {
+      const marker = (listMatch[1] === '-' || listMatch[1] === '*') ? '•' : listMatch[1];
+      out.push(`<div style="display:flex; gap:8px; margin-bottom:6px; text-align:justify;"><span style="font-weight:700; min-width:22px;">${escapeHTML(marker)}</span><div style="flex:1;">${formatInline(listMatch[2])}</div></div>`);
+    } else {
+      out.push(`<p style="margin:0 0 8px 0; text-align:justify;">${formatInline(cleanRow)}</p>`);
+    }
+  }
+
+  if (inTable) out.push('</tbody></table>');
+  container.innerHTML = out.join('\n');
+}
+
 function renderEditor() {
   setRoute('editor', 'Editor dokumen');
   const doc = state.editor.doc;
+  const hasContent = Boolean((state.editor.text || '').trim());
   
   let displayProvider = title(doc.provider);
   if (state.user && state.user.role !== 'admin') {
@@ -2588,7 +2801,7 @@ function renderEditor() {
       <div><h1>Editor dokumen</h1><p class="muted mb-0">${escapeHTML(title(doc.type))} · ${escapeHTML(displayProvider)} · ${escapeHTML(doc.owner)}</p></div>
       ${button('← Riwayat', 'navigate', 'data-route="history"', 'btn-outline')}
     </div>
-    <div class="notice">Anda dapat menyunting draf di bawah ini sebelum mengunduhnya ke format PDF atau Microsoft Word (.doc).</div>
+    <div class="notice">Anda dapat melihat pratinjau kertas atau menyunting draf di bawah ini sebelum mengunduhnya ke format PDF atau Microsoft Word (.docx).</div>
     <form class="card" data-form="save-document">
       ${field('title', 'Judul dokumen', doc.title, {required: true, max: 180})}
       <div class="row mb-20">
@@ -2606,19 +2819,33 @@ function renderEditor() {
         ${button('✦ Jadikan Rujukan AI', 'use-as-reference', 'title="Buat dokumen lanjutan dari isi ini"', 'btn-outline')}
       </div>
 
-<!-- TOOLBAR FORMAT CEPAT -->
-      <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 8px 12px; background: var(--surface-alt); border: 1px solid var(--line); border-bottom: none; border-radius: 10px 10px 0 0;">
-        <small class="muted" style="margin-right: 6px; font-weight: 600;">Format Cepat:</small>
-        <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('bold')" title="Teks Tebal"><b>B</b> Tebal</button>
-        <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('italic')" title="Teks Miring"><i>I</i> Miring</button>
-        <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('heading')" title="Subjudul Baru">H Judul Bagian</button>
-        <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('table')" title="Sisipkan Tabel">+ Tabel</button>
-        <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="triggerAIImage()" title="Buat Gambar Ilustrasi dengan AI" style="background: linear-gradient(135deg, #eeebff, #e0e7ff); color: var(--primary); border-color: var(--primary);">🏞️ Gambar AI</button>
+      <!-- TAB MODE TAMPILAN: PRATINJAU KERTAS VS EDIT TEKS -->
+      <div style="display:flex; gap:8px; margin-bottom:12px; align-items:center; flex-wrap:wrap;">
+        <button type="button" id="tab-editor-preview" class="btn ${hasContent ? 'btn-primary' : 'btn-outline'} btn-small" onclick="switchEditorTab('preview')">📄 Pratinjau Kertas</button>
+        <button type="button" id="tab-editor-edit" class="btn ${hasContent ? 'btn-outline' : 'btn-primary'} btn-small" onclick="switchEditorTab('edit')">✏️ Edit Teks</button>
       </div>
 
-      <label class="field" style="margin-top: 0;">
-        <textarea class="editor" name="text" id="editor-text" maxlength="150000" style="border-top-left-radius: 0; border-top-right-radius: 0;"></textarea>
-      </label>
+      <!-- WADAH PRATINJAU KERTAS A4 -->
+      <div id="editor-preview-wrap" style="display:${hasContent ? 'block' : 'none'}; background:#f1f5f9; border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:12px;">
+        <div id="editor-paper-body" style="background:#ffffff; color:#0f172a; max-width:794px; margin:0 auto; padding:32px 36px; border-radius:8px; box-shadow:0 4px 18px rgba(15,23,42,0.08); font-family:'Times New Roman', Times, serif; font-size:15px; line-height:1.6; max-height:72vh; overflow-y:auto;"></div>
+      </div>
+
+      <!-- WADAH EDIT TEKS -->
+      <div id="editor-edit-wrap" style="display:${hasContent ? 'none' : 'block'};">
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 8px 12px; background: var(--surface-alt); border: 1px solid var(--line); border-bottom: none; border-radius: 10px 10px 0 0;">
+          <small class="muted" style="margin-right: 6px; font-weight: 600;">Format Cepat:</small>
+          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('bold')" title="Teks Tebal"><b>B</b> Tebal</button>
+          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('italic')" title="Teks Miring"><i>I</i> Miring</button>
+          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('heading')" title="Subjudul Baru">H Judul Bagian</button>
+          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="insertEditorFormat('table')" title="Sisipkan Tabel">+ Tabel</button>
+          <button type="button" class="btn btn-outline btn-small" onmousedown="event.preventDefault()" onclick="triggerAIImage()" title="Buat Gambar Ilustrasi dengan AI" style="background: linear-gradient(135deg, #eeebff, #e0e7ff); color: var(--primary); border-color: var(--primary);">🏞️ Gambar AI</button>
+        </div>
+
+        <label class="field" style="margin-top: 0;">
+          <textarea class="editor" name="text" id="editor-text" maxlength="150000" style="border-top-left-radius: 0; border-top-right-radius: 0;"></textarea>
+        </label>
+      </div>
+
       <div class="row between">
         <small id="editor-status" class="muted">Tersimpan · revisi ${doc.revision}</small>
         <small id="editor-word-stats" class="muted">0 kata · 0 karakter · ~1 hal A4</small>
@@ -2627,6 +2854,7 @@ function renderEditor() {
   </div>`;
   $('#editor-text').value = state.editor.text;
   updateEditorStats();
+  if (hasContent) renderPaperPreview();
 }
 
 function editorValues() {
