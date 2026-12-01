@@ -2639,6 +2639,7 @@ function renderPaperPreview() {
   const out = [];
   let inTable = false;
   let isHead = true;
+  let skipSig = false;
 
   // Header judul kertas
   const cleanExamTitle = docTitle.replace(/^Draf\s+/i, '').trim();
@@ -2683,6 +2684,39 @@ function renderPaperPreview() {
     }
 
     if (tRow === '---' || tRow === '***' || tRow === '___' || tRow === '$$') continue;
+	
+	
+	const plainSig = tRow.replace(/[\*\_]/g, '').trim();
+    if (skipSig) {
+     if (/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i.test(plainSig) || /^[\W_]+$/.test(plainSig) || plainSig === '') {
+        continue;
+      } else {
+        skipSig = false;
+      }
+    }
+    if (/^Mengetahui,?/i.test(plainSig)) {
+      if (inTable) { out.push('</tbody></table>'); inTable = false; isHead = true; }
+      skipSig = true;
+      out.push(`
+        <table style="width:100%; border:none; border-collapse:collapse; margin-top:28px; font-size:15px;">
+          <tr>
+            <td style="width:50%; border:none; text-align:center; vertical-align:top; padding:0 16px;">
+              Mengetahui,<br>Kepala Sekolah
+              <div style="height:64px;"></div>
+              <div style="font-weight:700; text-decoration:underline;">______________________________</div>
+              <div>NIP. ........................................</div>
+            </td>
+            <td style="width:50%; border:none; text-align:center; vertical-align:top; padding:0 16px;">
+              ......................., ..............................<br>Guru / Penyusun
+              <div style="height:64px;"></div>
+              <div style="font-weight:700; text-decoration:underline;">${escapeHTML(state.user?.name || '______________________________')}</div>
+              <div>NIP. ........................................</div>
+            </td>
+          </tr>
+        </table>
+      `);
+      continue;
+    }
 
     // Tabel Markdown
     if (tRow.startsWith('|') && tRow.endsWith('|')) {
@@ -3625,7 +3659,7 @@ const flushKv = () => {
     const cleanTextForMatch = tRow.replace(/[\*\_]/g, '').trim();
 
     if (skipSignatureLines) {
-      if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
+      if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
         continue;
       } else {
         skipSignatureLines = false;
@@ -4149,7 +4183,7 @@ async function exportDocument(format) {
       let cleanTextForMatch = tRow.replace(/[\*\_]/g, '').trim();
 
       if (skipSignatureLines) {
-        if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
+       if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
           continue; 
         } else {
           skipSignatureLines = false; 
