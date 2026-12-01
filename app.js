@@ -2953,10 +2953,12 @@ async function buildNativeDocx(cfg) {
   let forcePageBreak = false;
   let contentCounter = 0;
 
-  const flushTable = () => {
+const flushTable = () => {
     if (!tableBuffer.length) return;
-    const colCount = tableBuffer[0].length;
-    const colPct = Math.floor(100 / Math.max(1, colCount));
+    const colCount = Math.max(1, tableBuffer[0].length);
+    const colW = Math.floor(PAGE_W / colCount);
+    const colWidths = Array(colCount).fill(colW);
+
     const docRows = tableBuffer.map((cells, rIdx) => {
       const padded = [...cells];
       while (padded.length < colCount) padded.push('');
@@ -2965,7 +2967,7 @@ async function buildNativeDocx(cfg) {
         cantSplit: true,
         tableHeader: isHead,
         children: padded.slice(0, colCount).map(c => new TableCell({
-          width: { size: colPct, type: WidthType.PERCENTAGE },
+          width: { size: colW, type: WidthType.DXA },
           shading: isHead ? { type: ShadingType.CLEAR, fill: 'F2F2F2' } : undefined,
           verticalAlign: isHead ? VerticalAlign.CENTER : VerticalAlign.TOP,
           margins: { top: 80, bottom: 80, left: 100, right: 100 },
@@ -2977,7 +2979,13 @@ async function buildNativeDocx(cfg) {
         }))
       });
     });
-    children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BOX_BORDERS, rows: docRows }));
+
+    children.push(new Table({
+      width: { size: PAGE_W, type: WidthType.DXA },
+      columnWidths: colWidths,
+      borders: BOX_BORDERS,
+      rows: docRows
+    }));
     children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
     tableBuffer = [];
   };
