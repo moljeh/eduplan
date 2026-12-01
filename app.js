@@ -2669,6 +2669,616 @@ async function svgToPngDataUrl(svgString) {
   });
 }
 
+
+
+async function buildNativeDocx(cfg) {
+  let docxLib;
+  try {
+    docxLib = await import('https://cdn.jsdelivr.net/npm/docx@8.5.0/+esm');
+  } catch (_) {
+    docxLib = await import('https://esm.sh/docx@8.5.0');
+  }
+
+  const {
+    Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+    ImageRun, WidthType, AlignmentType, BorderStyle, VerticalAlign, ShadingType
+  } = docxLib;
+
+  const FONT = 'Times New Roman';
+  const NO_BORDER = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const THIN_BORDER = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
+  const DOUBLE_BORDER = { style: BorderStyle.DOUBLE, size: 12, color: '000000' };
+  const NO_BORDERS = { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER, insideHorizontal: NO_BORDER, insideVertical: NO_BORDER };
+  const BOX_BORDERS = { top: THIN_BORDER, bottom: THIN_BORDER, left: THIN_BORDER, right: THIN_BORDER, insideHorizontal: THIN_BORDER, insideVertical: THIN_BORDER };
+
+  const base64ToBytes = (dataUrl) => {
+    const b64 = dataUrl.split(',')[1] || '';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  };
+
+  const loadImageAsPng = async (src, maxW = 420, maxH = 260) => {
+    if (!src) return null;
+    try {
+      let dataUrl = src;
+      if (!src.startsWith('data:')) {
+        const res = await fetch(src);
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        dataUrl = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onloadend = () => resolve(r.result);
+          r.onerror = reject;
+          r.readAsDataURL(blob);
+        });
+      }
+      const dims = await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ w: img.naturalWidth || 200, h: img.naturalHeight || 200 });
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+      });
+      if (!dims) return null;
+
+      let pngUrl = dataUrl;
+      if (!dataUrl.startsWith('data:image/png')) {
+        pngUrl = await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = dims.w;
+            c.height = dims.h;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            resolve(c.toDataURL('image/png'));
+          };
+          img.onerror = () => resolve(null);
+          img.src = dataUrl;
+        });
+      }
+      if (!pngUrl) return null;
+
+      const scale = Math.min(1, maxW / dims.w, maxH / dims.h);
+      return {
+        data: base64ToBytes(pngUrl),
+        width: Math.max(24, Math.round(dims.w * scale)),
+        height: Math.max(24, Math.round(dims.h * scale))
+      };
+    } catch (_) {
+      return null;
+    }
+  };
+
+  const cleanMathText = (str) => String(str || '')
+    .replace(/\\left\b/gi, '').replace(/\\right\b/gi, '').replace(/\\cdot\b/gi, '×')
+    .replace(/\\times/gi, '×').replace(/\\dots/gi, '...').replace(/\\div/gi, '÷')
+    .replace(/\\leq/gi, '≤').replace(/\\geq/gi, '≥').replace(/\\pm/gi, '±')
+    .replace(/\\text\{([^}]+)\}/g, '$1')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2')
+    .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+    .replace(/\^2\b/g, '²').replace(/\^3\b/g, '³')
+    .replace(/[\$\\]/g, '');
+
+  const parseInlineRuns = (text, baseOpts = {}) => {
+    const runs = [];
+    const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+    let last = 0;
+    let m;
+    while ((m = tokenRegex.exec(text)) !== null) {
+      if (m.index > last) {
+        runs.push(new TextRun({ text: text.slice(last, m.index), font: FONT, size: 24, ...baseOpts }));
+      }
+      const tok = m[0];
+      if (tok.startsWith('**')) {
+        runs.push(new TextRun({ text: tok.slice(2, -2), font: FONT, size: 24, ...baseOpts, bold: true }));
+      } else {
+        runs.push(new TextRun({ text: tok.slice(1, -1), font: FONT, size: 24, ...baseOpts, italics: true }));
+      }
+      last = m.index + tok.length;
+    }
+    if (last < text.length) {
+      runs.push(new TextRun({ text: text.slice(last), font: FONT, size: 24, ...baseOpts }));
+    }
+    if (!runs.length) runs.push(new TextRun({ text: '', font: FONT, size: 24, ...baseOpts }));
+    return runs;
+  };
+
+  const children = [];
+
+  // 1. KOP SURAT (dengan Logo Kiri / Kanan tertanam resmi)
+  const [leftLogo, rightLogo] = await Promise.all([
+    loadImageAsPng(cfg.logoLeftUrl, 72, 72),
+    loadImageAsPng(cfg.logoRightUrl, 72, 72)
+  ]);
+
+  let textPct = 100;
+  if (leftLogo) textPct -= 16;
+  if (rightLogo) textPct -= 16;
+
+  const kopCells = [];
+  const kopCellBorders = { top: NO_BORDER, left: NO_BORDER, right: NO_BORDER, bottom: DOUBLE_BORDER };
+
+  if (leftLogo) {
+    kopCells.push(new TableCell({
+      width: { size: 16, type: WidthType.PERCENTAGE },
+      borders: kopCellBorders,
+      verticalAlign: VerticalAlign.CENTER,
+      margins: { top: 0, bottom: 100, left: 0, right: 60 },
+      children: [new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new ImageRun({ data: leftLogo.data, transformation: { width: leftLogo.width, height: leftLogo.height } })]
+      })]
+    }));
+  }
+
+  kopCells.push(new TableCell({
+    width: { size: textPct, type: WidthType.PERCENTAGE },
+    borders: kopCellBorders,
+    verticalAlign: VerticalAlign.CENTER,
+    margins: { top: 0, bottom: 100, left: 80, right: 80 },
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 40 },
+        children: [
+          new TextRun({ text: String(cfg.schoolRegion || '').toUpperCase(), font: FONT, size: 28, bold: true }),
+          new TextRun({ text: String(cfg.schoolName || '').toUpperCase(), font: FONT, size: 30, bold: true, break: 1 })
+        ]
+      }),
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 0 },
+        children: [
+          new TextRun({ text: `Alamat : ${cfg.schoolAddress}`, font: FONT, size: 20 }),
+          new TextRun({ text: `Kontak : ${cfg.schoolPhone}, E-mail : ${cfg.userEmail}`, font: FONT, size: 20, break: 1 })
+        ]
+      })
+    ]
+  }));
+
+  if (rightLogo) {
+    kopCells.push(new TableCell({
+      width: { size: 16, type: WidthType.PERCENTAGE },
+      borders: kopCellBorders,
+      verticalAlign: VerticalAlign.CENTER,
+      margins: { top: 0, bottom: 100, left: 60, right: 0 },
+      children: [new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new ImageRun({ data: rightLogo.data, transformation: { width: rightLogo.width, height: rightLogo.height } })]
+      })]
+    }));
+  }
+
+  children.push(new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: NO_BORDERS,
+    rows: [new TableRow({ cantSplit: true, children: kopCells })]
+  }));
+
+  children.push(new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }));
+
+  // 2. JUDUL & KOTAK BIODATA UJIAN / HEADER DOKUMEN
+  if (cfg.isExamDoc) {
+    children.push(new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 140 },
+      children: [new TextRun({ text: String(cfg.cleanExamTitle || '').toUpperCase(), font: FONT, size: 26, bold: true })]
+    }));
+
+    const makeBioLines = (pairs) => pairs.map(([k, v]) => new Paragraph({
+      spacing: { after: 40 },
+      children: [
+        new TextRun({ text: `${k}\t: ${v}`, font: FONT, size: 22 })
+      ],
+      tabStops: [{ type: 'left', position: 1550 }]
+    }));
+
+    children.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: BOX_BORDERS,
+      rows: [new TableRow({
+        cantSplit: true,
+        children: [
+          new TableCell({
+            width: { size: 50, type: WidthType.PERCENTAGE },
+            margins: { top: 80, bottom: 80, left: 120, right: 100 },
+            children: makeBioLines([
+              ['Nama Siswa', '........................................'],
+              ['Kelas / Fase', cfg.kelasText],
+              ['Nomor Absen', '........................................'],
+              ['Mata Pelajaran', cfg.mapelText]
+            ])
+          }),
+          new TableCell({
+            width: { size: 50, type: WidthType.PERCENTAGE },
+            margins: { top: 80, bottom: 80, left: 120, right: 100 },
+            children: makeBioLines([
+              ['Hari / Tanggal', cfg.tanggalText],
+              ['Waktu', cfg.waktuText],
+              ['Nilai', '']
+            ])
+          })
+        ]
+      })]
+    }));
+    children.push(new Paragraph({ spacing: { after: 140 }, children: [] }));
+  } else {
+    children.push(new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 60 },
+      children: [new TextRun({ text: String(cfg.docTitle || '').toUpperCase(), font: FONT, size: 28, bold: true })]
+    }));
+    children.push(new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 200 },
+      children: [new TextRun({ text: 'DRAF UNTUK DITINJAU GURU', font: FONT, size: 20, color: '555555' })]
+    }));
+  }
+
+  // 3. EKSTRAK & KONVERSI SEMUA <svg> KE PNG BYTES
+  const svgBlocks = [];
+  const normalizedText = String(cfg.rawText || '')
+    .replace(/```(?:svg|xml|html)?\s*(<svg[\s\S]*?<\/svg>)\s*```/gi, '$1')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, (match) => {
+      const idx = svgBlocks.length;
+      svgBlocks.push(match);
+      return `\n[[SVG_BLOCK_${idx}]]\n`;
+    });
+
+  const svgImages = await Promise.all(svgBlocks.map(async (svgCode) => {
+    const png = await svgToPngDataUrl(svgCode);
+    if (!png) return null;
+    const scale = Math.min(1, 400 / png.width);
+    return {
+      data: base64ToBytes(png.src),
+      width: Math.round(png.width * scale),
+      height: Math.round(png.height * scale)
+    };
+  }));
+
+  // 4. PARSE ISI DOKUMEN KE ELEMEN WORD ASLI
+  const rows = normalizedText.split('\n');
+  let tableBuffer = [];
+  let kvBuffer = [];
+  let skipSignatureLines = false;
+  let forcePageBreak = false;
+  let contentCounter = 0;
+
+  const flushTable = () => {
+    if (!tableBuffer.length) return;
+    const colCount = tableBuffer[0].length;
+    const colPct = Math.floor(100 / Math.max(1, colCount));
+    const docRows = tableBuffer.map((cells, rIdx) => {
+      const padded = [...cells];
+      while (padded.length < colCount) padded.push('');
+      const isHead = rIdx === 0;
+      return new TableRow({
+        cantSplit: true,
+        tableHeader: isHead,
+        children: padded.slice(0, colCount).map(c => new TableCell({
+          width: { size: colPct, type: WidthType.PERCENTAGE },
+          shading: isHead ? { type: ShadingType.CLEAR, fill: 'F2F2F2' } : undefined,
+          verticalAlign: isHead ? VerticalAlign.CENTER : VerticalAlign.TOP,
+          margins: { top: 80, bottom: 80, left: 100, right: 100 },
+          children: [new Paragraph({
+            alignment: isHead ? AlignmentType.CENTER : AlignmentType.LEFT,
+            spacing: { after: 0 },
+            children: parseInlineRuns(cleanMathText(c), { size: 22, bold: isHead })
+          })]
+        }))
+      });
+    });
+    children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BOX_BORDERS, rows: docRows }));
+    children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+    tableBuffer = [];
+  };
+
+  const flushKv = () => {
+    if (!kvBuffer.length) return;
+    const kvRows = kvBuffer.map(([k, v]) => new TableRow({
+      cantSplit: true,
+      children: [
+        new TableCell({ width: { size: 28, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 80, right: 40 }, children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: k, font: FONT, size: 24 })] })] }),
+        new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 0, right: 0 }, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: ':', font: FONT, size: 24 })] })] }),
+        new TableCell({ width: { size: 68, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 40, right: 80 }, children: [new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 0 }, children: parseInlineRuns(v) })] })
+      ]
+    }));
+    children.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: { top: THIN_BORDER, bottom: THIN_BORDER, left: THIN_BORDER, right: THIN_BORDER, insideHorizontal: NO_BORDER, insideVertical: NO_BORDER },
+      rows: kvRows
+    }));
+    children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+    kvBuffer = [];
+  };
+
+  for (let i = 0; i < rows.length; i++) {
+    const tRow = rows[i].trim();
+
+    const svgPh = tRow.match(/^\[\[SVG_BLOCK_(\d+)\]\]$/);
+    if (svgPh) {
+      flushTable();
+      flushKv();
+      const imgObj = svgImages[Number(svgPh[1])];
+      if (imgObj) {
+        children.push(new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 120, after: 140 },
+          children: [new ImageRun({ data: imgObj.data, transformation: { width: imgObj.width, height: imgObj.height } })]
+        }));
+      }
+      contentCounter++;
+      continue;
+    }
+
+    if (tRow === '---' || tRow === '***' || tRow === '___' || tRow === '$$') continue;
+
+    // Gambar Markdown ![alt](url)
+    const mdImg = tRow.match(/^!\[(.*?)\]\((.*?)\)$/);
+    if (mdImg) {
+      flushTable();
+      flushKv();
+      const imgObj = await loadImageAsPng(mdImg[2].replace(/&amp;/g, '&'), 380, 240);
+      if (imgObj) {
+        children.push(new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 120, after: 40 },
+          children: [new ImageRun({ data: imgObj.data, transformation: { width: imgObj.width, height: imgObj.height } })]
+        }));
+        if (mdImg[1]) {
+          children.push(new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 140 },
+            children: [new TextRun({ text: `Gambar: ${mdImg[1]}`, font: FONT, size: 20, italics: true, color: '555555' })]
+          }));
+        }
+      }
+      contentCounter++;
+      continue;
+    }
+
+    const cleanTextForMatch = tRow.replace(/[\*\_]/g, '').trim();
+
+    if (skipSignatureLines) {
+      if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
+        continue;
+      } else {
+        skipSignatureLines = false;
+      }
+    }
+
+    if (cleanTextForMatch.match(/^Mengetahui,?/i)) {
+      flushTable();
+      flushKv();
+      skipSignatureLines = true;
+      forcePageBreak = true;
+      contentCounter++;
+
+      children.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: NO_BORDERS,
+        rows: [new TableRow({
+          cantSplit: true,
+          children: [
+            new TableCell({
+              width: { size: 50, type: WidthType.PERCENTAGE },
+              borders: NO_BORDERS,
+              children: [
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 0 }, children: [new TextRun({ text: 'Mengetahui,', font: FONT, size: 24 }), new TextRun({ text: 'Kepala Sekolah', font: FONT, size: 24, break: 1 })] }),
+                new Paragraph({ spacing: { before: 600, after: 0 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: '______________________________', font: FONT, size: 24, bold: true })] }),
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: 'NIP. ........................................', font: FONT, size: 24 })] })
+              ]
+            }),
+            new TableCell({
+              width: { size: 50, type: WidthType.PERCENTAGE },
+              borders: NO_BORDERS,
+              children: [
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 0 }, children: [new TextRun({ text: '......................., ..............................', font: FONT, size: 24 }), new TextRun({ text: 'Guru Mata Pelajaran', font: FONT, size: 24, break: 1 })] }),
+                new Paragraph({ spacing: { before: 600, after: 0 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: cfg.userName, font: FONT, size: 24, bold: true, underline: {} })] }),
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: 'NIP. ........................................', font: FONT, size: 24 })] })
+              ]
+            })
+          ]
+        })]
+      }));
+      continue;
+    }
+
+    // Tabel Markdown
+    if (tRow.startsWith('|') && tRow.endsWith('|')) {
+      flushKv();
+      if (tRow.match(/^\|[\s\-\:]+\|/)) continue;
+      let cells = tRow.split('|');
+      if (cells.length > 0 && cells[0].trim() === '') cells.shift();
+      if (cells.length > 0 && cells[cells.length - 1].trim() === '') cells.pop();
+      tableBuffer.push(cells.map(c => c.trim()));
+      contentCounter++;
+      continue;
+    } else {
+      flushTable();
+    }
+
+    let cleanRow = cleanMathText(tRow.replace(/^([#>\s]+)/g, '').trim());
+    cleanRow = cleanRow.replace(/^([0-9]+\.|[a-z][\.\)]|\-|\*)\s*>\s*/i, '$1 ');
+
+    // Kotak Key-Value (- **Key** : Value)
+    const kvMatch = cleanRow.match(/^[\-\*\>]\s*(?:>\s*)?(?:\*\*)?([^:\*]{2,50})(?:\*\*)?\s*:\s*(.+)$/i);
+    if (kvMatch && !cleanRow.includes('|')) {
+      kvBuffer.push([kvMatch[1].trim(), kvMatch[2].trim()]);
+      contentCounter++;
+      continue;
+    } else {
+      flushKv();
+    }
+
+    // Soal Menjodohkan (<==>)
+    const matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
+    if (matchRow && !/^petunjuk/i.test(cleanRow)) {
+      const matchItems = [{ left: matchRow[1].trim(), right: matchRow[2].trim() }];
+      let nextIdx = i + 1;
+      while (nextIdx < rows.length) {
+        const nextClean = cleanMathText(rows[nextIdx].trim().replace(/^([#>\s]+)/g, '').trim());
+        if (nextClean === '') { nextIdx++; continue; }
+        const nextMatch = nextClean.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
+        if (nextMatch && !/^petunjuk/i.test(nextClean)) {
+          matchItems.push({ left: nextMatch[1].trim(), right: nextMatch[2].trim() });
+          nextIdx++;
+        } else break;
+      }
+
+      children.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: NO_BORDERS,
+        rows: matchItems.map(item => new TableRow({
+          cantSplit: true,
+          children: [
+            new TableCell({ width: { size: 38, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 120, right: 60 }, children: [new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(item.left) })] }),
+            new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '■', font: FONT, size: 18 })] })] }),
+            new TableCell({ width: { size: 20, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, children: [new Paragraph({ spacing: { after: 0 }, children: [] })] }),
+            new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '■', font: FONT, size: 18 })] })] }),
+            new TableCell({ width: { size: 34, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 60, right: 60 }, children: [new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(item.right) })] })
+          ]
+        }))
+      }));
+      children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+      i = nextIdx - 1;
+      contentCounter++;
+      continue;
+    }
+
+    // Pilihan Ganda (A., B., C., D., E.)
+    const mcStart = cleanRow.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
+    if (mcStart && mcStart[1].toUpperCase() === 'A') {
+      const mcItems = [{ label: 'A.', text: mcStart[2].trim() }];
+      let nextIdx = i + 1;
+      const expected = ['B', 'C', 'D', 'E'];
+      let pos = 0;
+      while (nextIdx < rows.length && pos < expected.length) {
+        const nextClean = cleanMathText(rows[nextIdx].trim().replace(/^([#>\s]+)/g, '').trim());
+        if (nextClean === '') { nextIdx++; continue; }
+        const nextMatch = nextClean.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
+        if (nextMatch && nextMatch[1].toUpperCase() === expected[pos]) {
+          mcItems.push({ label: nextMatch[1].toUpperCase() + '.', text: nextMatch[2].trim() });
+          pos++;
+          nextIdx++;
+        } else break;
+      }
+
+      if (mcItems.length >= 2) {
+        const maxLen = Math.max(...mcItems.map(it => it.text.replace(/\*\*/g, '').length));
+        const cols = (maxLen <= 18 && mcItems.length <= 4) ? mcItems.length : (maxLen <= 42 ? 2 : 1);
+
+        if (cols === 1) {
+          mcItems.forEach(it => {
+            children.push(new Paragraph({
+              indent: { left: 680, hanging: 280 },
+              spacing: { after: 40 },
+              children: [new TextRun({ text: `${it.label} `, font: FONT, size: 24 }), ...parseInlineRuns(it.text)]
+            }));
+          });
+        } else {
+          const colPct = Math.floor(94 / cols);
+          const mcRows = [];
+          for (let r = 0; r < mcItems.length; r += cols) {
+            const rowCells = [new TableCell({ width: { size: 6, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, children: [new Paragraph({ spacing: { after: 0 }, children: [] })] })];
+            for (let c = 0; c < cols; c++) {
+              const it = mcItems[r + c];
+              rowCells.push(new TableCell({
+                width: { size: colPct, type: WidthType.PERCENTAGE },
+                borders: NO_BORDERS,
+                margins: { top: 20, bottom: 40, left: 0, right: 80 },
+                children: [new Paragraph({
+                  spacing: { after: 0 },
+                  children: it ? [new TextRun({ text: `${it.label} `, font: FONT, size: 24 }), ...parseInlineRuns(it.text)] : []
+                })]
+              }));
+            }
+            mcRows.push(new TableRow({ cantSplit: true, children: rowCells }));
+          }
+          children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, rows: mcRows }));
+          children.push(new Paragraph({ spacing: { after: 80 }, children: [] }));
+        }
+        i = nextIdx - 1;
+        contentCounter++;
+        continue;
+      }
+    }
+
+    // Heading, List, Arab, dan Paragraf biasa
+    const listMatch = cleanRow.match(/^([0-9]+\. |[a-z][\.\)] |\- |\* )/i);
+    const cleanUpper = cleanTextForMatch.toUpperCase();
+    let isHeading = cleanTextForMatch.match(/^([A-Z]|[IVX]+)\.\s+/) || cleanUpper.match(/^(LAMPIRAN|ASESMEN|RUBRIK|KISI-KISI|LEMBAR KERJA)/);
+    const isMandatoryNewPage = forcePageBreak || (cleanUpper.includes('KUNCI JAWABAN') && !cleanUpper.includes(':')) || cleanUpper.includes('LEMBAR OBSERVASI') || cleanUpper.includes('RUBRIK') || cleanUpper.includes('KISI-KISI') || cleanUpper.includes('LAMPIRAN');
+
+    if (isMandatoryNewPage && cleanTextForMatch.length < 120) isHeading = true;
+
+    if (isHeading && cleanTextForMatch.length < 120) {
+      const addBreak = isMandatoryNewPage && contentCounter > 0;
+      if (isMandatoryNewPage) forcePageBreak = false;
+      children.push(new Paragraph({
+        pageBreakBefore: addBreak,
+        keepNext: true,
+        spacing: { before: 240, after: 120 },
+        children: parseInlineRuns(cleanRow.toUpperCase(), { size: 26, bold: true })
+      }));
+      contentCounter++;
+    } else if (listMatch) {
+      let marker = listMatch[0].trim();
+      if (marker === '-' || marker === '*') marker = '•';
+      const listText = cleanRow.substring(listMatch[0].length).trim().replace(/^>\s*/, '');
+      children.push(new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { left: 420, hanging: 420 },
+        keepNext: true,
+        spacing: { after: 60, line: 276 },
+        children: [new TextRun({ text: `${marker}  `, font: FONT, size: 24 }), ...parseInlineRuns(listText)]
+      }));
+      contentCounter++;
+    } else if (cleanRow === '') {
+      children.push(new Paragraph({ spacing: { after: 80 }, children: [] }));
+    } else {
+      const hasArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanRow);
+      if (hasArabic) {
+        children.push(new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          bidirectional: true,
+          spacing: { before: 80, after: 120, line: 340 },
+          children: parseInlineRuns(cleanRow, { font: 'Traditional Arabic', size: 32 })
+        }));
+      } else {
+        const isAllCaps = cleanRow === cleanRow.toUpperCase() && /[A-Z]/.test(cleanRow);
+        children.push(new Paragraph({
+          alignment: isAllCaps ? AlignmentType.CENTER : AlignmentType.JUSTIFIED,
+          spacing: { before: isAllCaps ? 140 : 0, after: isAllCaps ? 120 : 80, line: 276 },
+          children: parseInlineRuns(cleanRow, isAllCaps ? { bold: true } : {})
+        }));
+      }
+      contentCounter++;
+    }
+  }
+
+  flushTable();
+  flushKv();
+
+  const doc = new Document({
+    sections: [{
+      properties: {
+        page: {
+          size: { width: 11906, height: 16838 }, // A4
+          margin: { top: 1134, right: 1417, bottom: 1417, left: 1417 }
+        }
+      },
+      children
+    }]
+  });
+
+  return Packer.toBlob(doc);
+}
+
+
+
 function buildWordMhtml(htmlString) {
   const boundary = '----=_NextPart_EDUPLAN_DOC';
   const parts = [];
@@ -3431,11 +4041,38 @@ if (format === 'pdf') {
     }
 
 if (format === 'docx' || format === 'doc') {
-      const mhtmlContent = buildWordMhtml(finalHTML);
-      downloadBlob(new Blob([mhtmlContent], {type: 'application/msword;charset=utf-8'}), `${title}.doc`);
+      try {
+        const docxBlob = await buildNativeDocx({
+          rawText,
+          docTitle,
+          isExamDoc,
+          cleanExamTitle,
+          kelasText: docMeta.level || (kelasMatch ? kelasMatch[1].trim() : '........................................'),
+          mapelText: docMeta.subject || (mapelMatch ? mapelMatch[1].trim() : '........................................'),
+          waktuText: docMeta.duration || (waktuMatch ? waktuMatch[1].trim() : '............ Menit'),
+          tanggalText: docMeta.doc_date || '........................................',
+          schoolName: state.user.school || 'EDUPLAN AI',
+          schoolRegion: state.user.region || 'PEMERINTAH PROVINSI / KABUPATEN',
+          schoolAddress: state.user.address || 'Jalan Pendidikan No. 7, Bangkalan, Madura 69155',
+          schoolPhone: state.user.phone || '087846666636',
+          userEmail: state.user.email || 'admin@eduplanai.com',
+          userName: state.user.name || '..................................................',
+          logoLeftUrl,
+          logoRightUrl
+        });
+        downloadBlob(docxBlob, `${title}.docx`);
+      } catch (err) {
+        console.warn('Gagal membuat .docx asli, menggunakan fallback .doc:', err);
+        const mhtmlContent = buildWordMhtml(finalHTML);
+        downloadBlob(new Blob([mhtmlContent], {type: 'application/msword;charset=utf-8'}), `${title}.doc`);
+      }
     }
   }, 'Menyiapkan dokumen resmi...');
 }
+
+
+
+
 
 
 async function copyDocument() {
