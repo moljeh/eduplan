@@ -794,8 +794,8 @@ if (params.bentuk_soal === 'Campuran') {
           params.semester ? `Semester: ${params.semester}` : ''
         ].filter(Boolean).join('\n');
 
-        const isVisualHeavySubject = /matematika|ipas|ipa|fisika|kimia|biologi|geografi|seni|prakarya|informatika|tik|gambar|denah|peta|grafik|pecahan|bangun|ukur|rangkaian|listrik|ekosistem|tata surya/i.test(
-          `${subjectStr} ${params.topic || ''} ${params.reference || ''} ${params.instructions || ''}`
+        const isVisualHeavySubject = /\b(matematika|ipas|ipa|fisika|kimia|biologi|geografi|informatika|tik|denah|peta|grafik|pecahan|bangun datar|bangun ruang|rangkaian listrik|ekosistem|tata surya)\b/i.test(
+          `${subjectStr} ${params.topic || ''}`
         );
 
 const svgInstruction = isVisualHeavySubject
@@ -812,12 +812,9 @@ const svgInstruction = isVisualHeavySubject
   8. LARANGAN TABEL & TEKS PANJANG DI SVG: DILARANG menggambar tabel (seperti tabel nilai tempat, tabel data, atau daftar kolom) dan DILARANG menulis kalimat keterangan panjang di dalam <svg> karena teks akan terpotong. Untuk tabel nilai tempat atau data, WAJIB gunakan tabel Markdown biasa (| Puluh Ribu | Ribuan | Ratusan | Puluhan | Satuan |). Teks di dalam <svg> hanya boleh berupa label singkat (maksimal 2 kata atau angka).
 - JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol standar (×, ÷, √).`
         
-		: `ILUSTRASI 2D BERWARNA (SELEKTIF & ANTI-GAGAL):
-- DILARANG menggunakan URL gambar eksternal (seperti pollinations.ai) karena sering gagal dimuat saat dicetak.
-- Untuk mata pelajaran non-eksakta (Bahasa Inggris, Bahasa Indonesia, PPKn, PAI, IPS, atau kelas rendah), sisipkan <svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">...</svg> HANYA untuk benda/objek sederhana yang mudah digambar rapi (buah seperti apel/pisang/jeruk, bola, buku, pensil, jam, cuaca/matahari/awan, rambu lalu lintas, atau bendera).
-- Standar gambar <svg>: latar bingkai bersih (<rect x="4" y="4" width="312" height="172" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>), warna cerah harmonis (misal apel merah #ef4444 dengan daun hijau #22c55e dan tangkai cokelat #78350f), garis tepi tegas stroke="#1e293b" stroke-width="2", berada di area aman x=30..290 y=25..155.
-- DILARANG menggambar adegan manusia yang rumit dengan <svg>. Jika soal tidak membutuhkan gambar benda sederhana, buat soal teks saja tanpa gambar.
-- JANGAN membungkus <svg> dengan tanda backtick (\`\`\`).`;
+		: `ATURAN VISUAL (NON-EKSAKTA):
+- DILARANG menyisipkan kode <svg> maupun URL gambar eksternal untuk mata pelajaran ini karena benda nyata (seperti alat olahraga, hewan, tumbuhan, buah, atau manusia) sulit digambar rapi dengan kode vektor sederhana.
+- Buat seluruh soal berbasis teks yang jelas, konkret, dan deskriptif tanpa perlu merujuk pada gambar.`;
 		
 
       const isAdminDoc = ['buku_tamu', 'buku_agenda', 'daftar_hadir', 'notulen_rapat', 'surat_tugas', 'surat_pemberitahuan', 'tata_tertib'].includes(params.type);
@@ -3030,18 +3027,22 @@ const flushTable = () => {
     tableBuffer = [];
   };
 
-  const flushKv = () => {
+const flushKv = () => {
     if (!kvBuffer.length) return;
+    const kW = 2400;
+    const cW = 360;
+    const vW = PAGE_W - kW - cW;
     const kvRows = kvBuffer.map(([k, v]) => new TableRow({
       cantSplit: true,
       children: [
-        new TableCell({ width: { size: 28, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 80, right: 40 }, children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: k, font: FONT, size: 24 })] })] }),
-        new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 0, right: 0 }, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: ':', font: FONT, size: 24 })] })] }),
-        new TableCell({ width: { size: 68, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 40, right: 80 }, children: [new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 0 }, children: parseInlineRuns(v) })] })
+        new TableCell({ width: { size: kW, type: WidthType.DXA }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 80, right: 40 }, children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: k, font: FONT, size: 24 })] })] }),
+        new TableCell({ width: { size: cW, type: WidthType.DXA }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 0, right: 0 }, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: ':', font: FONT, size: 24 })] })] }),
+        new TableCell({ width: { size: vW, type: WidthType.DXA }, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 40, right: 80 }, children: [new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 0 }, children: parseInlineRuns(v) })] })
       ]
     }));
     children.push(new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
+      width: { size: PAGE_W, type: WidthType.DXA },
+      columnWidths: [kW, cW, vW],
       borders: { top: THIN_BORDER, bottom: THIN_BORDER, left: THIN_BORDER, right: THIN_BORDER, insideHorizontal: NO_BORDER, insideVertical: NO_BORDER },
       rows: kvRows
     }));
@@ -3111,14 +3112,16 @@ const flushTable = () => {
       forcePageBreak = true;
       contentCounter++;
 
+const sigW = Math.floor(PAGE_W / 2);
       children.push(new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
+        width: { size: PAGE_W, type: WidthType.DXA },
+        columnWidths: [sigW, sigW],
         borders: NO_BORDERS,
         rows: [new TableRow({
           cantSplit: true,
           children: [
             new TableCell({
-              width: { size: 50, type: WidthType.PERCENTAGE },
+              width: { size: sigW, type: WidthType.DXA },
               borders: NO_BORDERS,
               children: [
                 new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 0 }, children: [new TextRun({ text: 'Mengetahui,', font: FONT, size: 24 }), new TextRun({ text: 'Kepala Sekolah', font: FONT, size: 24, break: 1 })] }),
@@ -3127,7 +3130,7 @@ const flushTable = () => {
               ]
             }),
             new TableCell({
-              width: { size: 50, type: WidthType.PERCENTAGE },
+              width: { size: sigW, type: WidthType.DXA },
               borders: NO_BORDERS,
               children: [
                 new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 0 }, children: [new TextRun({ text: '......................., ..............................', font: FONT, size: 24 }), new TextRun({ text: 'Guru Mata Pelajaran', font: FONT, size: 24, break: 1 })] }),
@@ -3183,27 +3186,30 @@ const flushTable = () => {
         } else break;
       }
 
+const mCols = [3450, 360, 1812, 360, 3090];
       children.push(new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
+        width: { size: PAGE_W, type: WidthType.DXA },
+        columnWidths: mCols,
         borders: NO_BORDERS,
         rows: matchItems.map(item => new TableRow({
           cantSplit: true,
           children: [
-            new TableCell({ width: { size: 38, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 120, right: 60 }, children: [new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(item.left) })] }),
-            new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '■', font: FONT, size: 18 })] })] }),
-            new TableCell({ width: { size: 20, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, children: [new Paragraph({ spacing: { after: 0 }, children: [] })] }),
-            new TableCell({ width: { size: 4, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '■', font: FONT, size: 18 })] })] }),
-            new TableCell({ width: { size: 34, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 60, right: 60 }, children: [new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(item.right) })] })
+            new TableCell({ width: { size: mCols[0], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 120, right: 60 }, children: [new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(item.left) })] }),
+            new TableCell({ width: { size: mCols[1], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '■', font: FONT, size: 18 })] })] }),
+            new TableCell({ width: { size: mCols[2], type: WidthType.DXA }, borders: NO_BORDERS, children: [new Paragraph({ spacing: { after: 0 }, children: [] })] }),
+            new TableCell({ width: { size: mCols[3], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '■', font: FONT, size: 18 })] })] }),
+            new TableCell({ width: { size: mCols[4], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 60, right: 60 }, children: [new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(item.right) })] })
           ]
         }))
       }));
+
       children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
       i = nextIdx - 1;
       contentCounter++;
       continue;
     }
 
-    // Pilihan Ganda (A., B., C., D., E.)
+// Pilihan Ganda (A., B., C., D., E.)
     const mcStart = cleanRow.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
     if (mcStart && mcStart[1].toUpperCase() === 'A') {
       const mcItems = [{ label: 'A.', text: mcStart[2].trim() }];
@@ -3234,14 +3240,16 @@ const flushTable = () => {
             }));
           });
         } else {
-          const colPct = Math.floor(94 / cols);
+          const indentW = 420;
+          const colW = Math.floor((PAGE_W - indentW) / cols);
+          const mcColWidths = [indentW, ...Array(cols).fill(colW)];
           const mcRows = [];
           for (let r = 0; r < mcItems.length; r += cols) {
-            const rowCells = [new TableCell({ width: { size: 6, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, children: [new Paragraph({ spacing: { after: 0 }, children: [] })] })];
+            const rowCells = [new TableCell({ width: { size: indentW, type: WidthType.DXA }, borders: NO_BORDERS, children: [new Paragraph({ spacing: { after: 0 }, children: [] })] })];
             for (let c = 0; c < cols; c++) {
               const it = mcItems[r + c];
               rowCells.push(new TableCell({
-                width: { size: colPct, type: WidthType.PERCENTAGE },
+                width: { size: colW, type: WidthType.DXA },
                 borders: NO_BORDERS,
                 margins: { top: 20, bottom: 40, left: 0, right: 80 },
                 children: [new Paragraph({
@@ -3252,7 +3260,7 @@ const flushTable = () => {
             }
             mcRows.push(new TableRow({ cantSplit: true, children: rowCells }));
           }
-          children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, rows: mcRows }));
+          children.push(new Table({ width: { size: PAGE_W, type: WidthType.DXA }, columnWidths: mcColWidths, borders: NO_BORDERS, rows: mcRows }));
           children.push(new Paragraph({ spacing: { after: 80 }, children: [] }));
         }
         i = nextIdx - 1;
@@ -4846,9 +4854,10 @@ async function checkQuotaBeforeGenerate(userEmail) {
          usedToday = 0; 
       }
       
-      if (usedToday >= dailyQuota) {
-         setBusy(false);
-         await window.Swal.fire('Batas Harian', 'Batas klik harian Anda sudah habis. Silakan coba besok.', 'warning');
+     if (usedToday >= dailyQuota) {
+         return false;
+      }
+      if (tokenBalance <= 0) {
          return false;
       }
       if (tokenBalance <= 0) {
