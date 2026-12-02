@@ -52,7 +52,7 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
   const uraianSpaceRule = isPaud
     ? ` Susun pertanyaan lisan super sederhana yang bisa dijawab anak usia 4–6 tahun secara spontan dalam 1–3 kata (contoh: "Sebutkan warna pisang yang sudah matang!").${isStudentSheet ? ' Sediakan 1 baris titik-titik singkat ("Jawaban: ............................................................").' : ''}`
     : (isStudentSheet
-        ? ` Di bawah setiap soal Uraian, sediakan 2 baris titik-titik jawaban siap tulis tangan ("Jawaban: ........................................................................").`
+        ? ` Di bawah setiap soal Uraian, sediakan 2 baris ruang tulis tangan: baris pertama "Jawaban: ........................................................................" dan baris kedua cukup titik-titik saja "...................................................................................." (JANGAN mengulang kata "Jawaban:" di baris kedua).`
         : '');
   const isianSpaceRule = isianPrompt(isStudentSheet, isPaud);
   const matchRule = isPaud

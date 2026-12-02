@@ -563,10 +563,9 @@ function normalizeLooseTables(rawText) {
 function sanitizeDocumentLine(line, isExamDoc) {
   let out = String(line || '');
   // Perbaiki typo kapitalisasi pada judul petunjuk soal
-  out = out
-    .replace(/\bPETUNJukan\b/g, 'PETUNJUK')
-    .replace(/\bPetunjukan\b/g, 'Petunjuk')
-    .replace(/\bPETUNJUKAN\b/g, 'PETUNJUK PENGERJAAN');
+  
+  out = out.replace(/\bpetunjukan\b/gi, 'PETUNJUK');
+  
   // Sembunyikan label tingkat kesulitan/kognitif di awal soal pada lembar ujian/LKPD siswa
   if (isExamDoc) {
     out = out.replace(
@@ -2455,7 +2454,7 @@ function renderPaperPreview() {
       if (inTable) { out.push('</tbody></table>'); inTable = false; isHead = true; }
       flushPreviewKv();
       flushPreviewLetterMeta();
-      out.push(`<div style="display:flex; justify-content:center; margin:14px 0; overflow-x:auto;">${svgBlocks[Number(svgPh[1])]}</div>`);
+     out.push(`<div style="display:flex; justify-content:center; align-items:center; margin:14px 0; max-width:100%; overflow:visible;">${svgBlocks[Number(svgPh[1])]}</div>`);
       continue;
     }
 
@@ -2657,9 +2656,12 @@ function renderPaperPreview() {
       out.push(`<h3 style="font-size:15px; font-weight:700; text-transform:uppercase; margin:18px 0 8px 0; color:#0f172a;">${formatInline(cleanRow)}</h3>`);
     } else if (hasArabic) {
       out.push(`<div dir="rtl" style="text-align:right; font-size:20px; line-height:1.9; margin:8px 0;">${formatInline(cleanRow)}</div>`);
-    } else if (listMatch) {
+   } else if (listMatch) {
       const marker = (listMatch[1] === '-' || listMatch[1] === '*') ? '•' : listMatch[1];
       out.push(`<div style="display:flex; gap:8px; margin-bottom:6px; text-align:${isLeftAlign ? 'left' : 'justify'};"><span style="font-weight:700; min-width:22px;">${escapeHTML(marker)}</span><div style="flex:1;">${formatInline(listMatch[2])}</div></div>`);
+    } else if (/^(?:Jawaban\s*:\s*)?\.{8,}$/i.test(cleanRow)) {
+      const hasAnsLabel = /^Jawaban\s*:/i.test(cleanRow);
+      out.push(`<div style="display:flex; align-items:flex-end; gap:6px; margin:4px 0 10px 30px; min-height:20px;">${hasAnsLabel ? '<span>Jawaban:</span>' : ''}<span style="flex:1; border-bottom:1.5px dotted #0f172a; margin-bottom:4px;"></span></div>`);
     } else {
       const isLetterSalutation = isOfficialLetter && /^(Yth\.|Kepada\s+Yth\.|di\s+Tempat|Dengan\s+hormat|Assalamu|Wassalamu|Hormat\s+kami|Tembusan\s*:)/i.test(cleanRow);
       const isAllCapsCenter = !isLeftAlign && cleanRow === cleanRow.toUpperCase() && /[A-Z]/.test(cleanRow) && cleanRow.length < 90;
@@ -3898,6 +3900,15 @@ async function buildNativeDocx(cfg) {
       contentCounter++;
     } else if (cleanRow === '') {
       children.push(new Paragraph({ spacing: { after: isLeftAlign ? 120 : 80 }, children: [] }));
+    } else if (/^(?:Jawaban\s*:\s*)?\.{8,}$/i.test(cleanRow)) {
+      const hasAnsLabel = /^Jawaban\s*:/i.test(cleanRow);
+      children.push(new Paragraph({
+        indent: { left: 420 },
+        spacing: { before: 40, after: 120, line: 276 },
+        tabStops: [{ type: 'right', position: PAGE_W, leader: 'dot' }],
+        children: [new TextRun({ text: hasAnsLabel ? 'Jawaban: \t' : '\t', font: FONT, size: 24 })]
+      }));
+      contentCounter++;
     } else {
       const hasArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanRow);
       if (hasArabic) {
@@ -4626,6 +4637,10 @@ async function exportDocument(format) {
           contentCounter++; 
         } else if (cleanRow === '') {
           htmlRows.push(`<div style="height: ${isLeftAlign ? '12px' : '8px'};"></div>`);
+        } else if (/^(?:Jawaban\s*:\s*)?\.{8,}$/i.test(cleanRow)) {
+          const hasAnsLabel = /^Jawaban\s*:/i.test(cleanRow);
+          htmlRows.push(`<div style="display:flex; align-items:flex-end; gap:6px; margin:4px 0 10px 28px; min-height:20px; font-size:12pt; font-family:'Times New Roman', Times, serif;">${hasAnsLabel ? '<span>Jawaban:</span>' : ''}<span style="flex:1; border-bottom:1.2pt dotted black; margin-bottom:4px;">&nbsp;</span></div>`);
+          contentCounter++;
         } else {
           let formattedRow = formatMarkdown(escapeHTML(cleanRow));
           const hasArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanRow);
