@@ -13,20 +13,34 @@ const DIFFICULTY_OPTIONS = [
   { value: 'Dominan HOTS / Penalaran (C4–C6)', text: 'Dominan HOTS (C4–C6)' },
   { value: 'Kontekstual Literasi & Numerasi', text: 'Literasi & Numerasi' }
 ];
+
+const BENTUK_SOAL_OPTIONS = [
+  'Pilihan Ganda',
+  'Uraian',
+  'Isian Singkat',
+  'Menjodohkan',
+  'Campuran',
+  'Praktik / Lisan & Observasi (PAUD/TK)'
+];
+
 function isPaudTkLevel(level) {
   return /\b(paud|tk|ra|kb|taman\s*kanak|kelompok\s*bermain)\b/i.test(String(level || ''));
 }
 
+function isPaudPraktikMode(bentukSoal) {
+  return /praktik\s*\/\s*lisan/i.test(String(bentukSoal || ''));
+}
+
 function buildDifficultyRule(tingkatKesulitan, level) {
   if (isPaudTkLevel(level)) {
-    return `ATURAN MUTLAK JENJANG PAUD / TK (USIA 4–6 TAHUN — 100% SANGAT MUDAH):
+    return `ATURAN MUTLAK JENJANG PAUD / TK / RA (USIA 4–6 TAHUN — 100% SANGAT MUDAH):
 - DILARANG KERAS membuat soal sulit, agak sulit, soal HOTS (C4–C6), soal cerita panjang, penalaran abstrak, teka-teki rumit, atau hitungan di atas 10 (kecuali diminta langsung di instruksi khusus).
-- Semua soal WAJIB 100% sangat mudah, konkret, akrab dengan dunia sehari-hari anak usia 4–6 tahun, dan cocok dibacakan secara lisan oleh guru.
-- Gunakan kalimat super pendek (maksimal 5–8 kata per soal) dengan kosakata sederhana yang sudah dikenal anak.
-- Fokus hanya pada pengenalan dasar: huruf A–Z, angka 1–10, warna, bentuk dasar, hewan, buah, anggota tubuh, keluarga, benda sekitar, dan kebiasaan baik sehari-hari.`;
+- Semua materi/kegiatan WAJIB 100% sangat mudah, konkret, akrab dengan dunia sehari-hari anak usia 4–6 tahun, dan cocok dilaksanakan secara lisan, praktik langsung, atau pengamatan oleh guru.
+- Gunakan kalimat super pendek (maksimal 5–8 kata) dengan kosakata sederhana yang sudah dikenal anak.
+- Fokus hanya pada pengenalan dasar: huruf A–Z, angka 1–10/20, warna, bentuk dasar, hewan, buah, anggota tubuh, keluarga, benda sekitar, hafalan doa/surah pendek (jika agama/RA), motorik halus (mewarnai/menggambar), dan kebiasaan baik sehari-hari.`;
   }
 
-  const chosen = tingkatKesulitan || DIFFICULTY_OPTIONS[0];
+  const chosen = tingkatKesulitan || DIFFICULTY_OPTIONS[0].value;
   if (/kelas\s*[12]\b|fase\s*a\b/i.test(String(level || '')) && /seimbang|hots/i.test(chosen)) {
     return `PROPORSI TINGKAT KESULITAN (DISESUAIKAN KELAS 1–2 SD / FASE A): ${chosen} — tetap jaga seluruh soal konkret, pendek, dan mudah dipahami anak usia 6–8 tahun; penalaran maksimal berupa penerapan sehari-hari yang sederhana, hindari soal berbelit.`;
   }
@@ -45,6 +59,18 @@ function isianPrompt(isStudentSheet, isPaud = false) {
 
 function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, isPaud = false) {
   const bentuk = bentukSoal || 'Pilihan Ganda';
+
+  if (isPaudPraktikMode(bentuk)) {
+    return `STRUKTUR BENTUK UJIAN (PRAKTIK / LISAN & OBSERVASI PAUD / TK / RA):
+- DILARANG membuat soal tertulis pilihan ganda (A, B, C, D) atau uraian panjang seperti anak SD.
+- Susun penilaian berbasis ujian praktik, tanya jawab lisan, pengamatan, dan kegiatan sederhana yang menyenangkan bagi anak usia 4–6 tahun.
+- Sajikan bagian "1. MATERI UJIAN / ASPEK YANG DIUJI" dalam bentuk tabel Markdown utuh 7 kolom:
+| No | Bidang / Aspek yang Diuji | Bentuk Ujian / Praktik | BB | MB | BSH | SB |
+| --- | --- | --- | --- | --- | --- | --- |
+(isi sesuai jumlah butir/aspek yang diminta, misalnya mengenal huruf/angka, warna & bentuk, praktik motorik menulis/menggambar/mewarnai, hafalan/doa jika relevan dengan mapel/topik, serta akhlak & kemandirian; biarkan kolom BB, MB, BSH, SB kosong agar guru tinggal memberi tanda centang ✓ saat menguji anak).
+- Di bawah tabel, buat bagian "2. CONTOH PELAKSANAAN UJIAN (PANDUAN GURU)" berisi contoh skenario/kalimat tanya jawab lisan dan langkah praktik singkat per bidang agar guru langsung mudah mempraktikkannya bersama anak.`;
+  }
+
   const pgRule = isPaud
     ? `Untuk Pilihan Ganda, gunakan kalimat pertanyaan super singkat (maksimal 5–8 kata) dan tuliskan tepat 3 pilihan jawaban ${opsiPG} pada baris terpisah; setiap pilihan WAJIB hanya 1–2 kata yang sangat mudah (contoh: "A. Merah", "B. Biru", "C. Kuning").`
     : `Untuk Pilihan Ganda, tuliskan setiap opsi ${opsiPG} pada baris terpisah.`;
@@ -99,14 +125,23 @@ const PENSKORAN_BLOCK = `PEDOMAN PENSKORAN DAN CARA PENILAIAN (wajib diletakkan 
 3. Tulis baris "3. Contoh Perhitungan", berisi 1 contoh perhitungan singkat agar guru langsung paham.
 4. Tulis baris "4. Kategori Predikat Nilai", lalu tepat di bawahnya WAJIB sajikan tabel Markdown utuh (DILARANG memakai tanda bullet) dengan kolom: | Rentang Nilai | Predikat | (90–100 Sangat Baik, 75–89 Baik, 60–74 Cukup, < 60 Perlu Bimbingan).`;
 
+const PAUD_PRAKTIK_PENILAIAN_BLOCK = `PEDOMAN PENILAIAN PERKEMBANGAN ANAK (PAUD / TK / RA):
+Sajikan tabel Markdown utuh penjelasan kategori penilaian berikut:
+| Kode | Kategori Perkembangan | Deskripsi Singkat |
+| --- | --- | --- |
+| BB | Belum Berkembang | Anak masih memerlukan bimbingan penuh atau dicontohkan guru secara langsung. |
+| MB | Mulai Berkembang | Anak mulai mampu melakukan/menjawab dengan sedikit bantuan atau dorongan guru. |
+| BSH | Berkembang Sesuai Harapan | Anak mampu melakukan/menjawab secara mandiri dan tepat sesuai usianya. |
+| SB | Berkembang Sangat Baik | Anak mampu melakukan/menjawab dengan sangat lancar, percaya diri, bahkan dapat membantu temannya. |`;
+
 function buildStudentExamForm(ui, { countPlaceholder = 'Contoh: 10', showDifficulty = true } = {}) {
   return {
     grid: `
-      ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / Matematika' })}
+      ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / Matematika / Tematik PAUD' })}
       ${ui.levelSelectBlock()}
       ${ui.field('topic', 'Materi / Bab / Lingkup Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1 - Pecahan / Mengenal Warna & Angka' })}
-      ${ui.field('jumlah_soal', 'Jumlah Soal', '', { type: 'number', max: 100, placeholder: countPlaceholder })}
-      ${ui.selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
+      ${ui.field('jumlah_soal', 'Jumlah Soal / Aspek', '', { type: 'number', max: 100, placeholder: countPlaceholder })}
+      ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
       ${showDifficulty ? ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS) : ''}
       ${ui.field('duration', 'Alokasi Waktu Ujian', '', { max: 60, placeholder: 'Contoh: 60 Menit' })}
       ${ui.field('doc_date', 'Hari / Tanggal Ujian (opsional)', '', { type: 'date' })}
@@ -144,11 +179,11 @@ export const asesmenCategory = {
       buildForm(ui) {
         return {
           grid: `
-            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Matematika / IPAS' })}
+            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Matematika / IPAS / Tematik PAUD' })}
             ${ui.levelSelectBlock()}
             ${ui.field('topic', 'Lingkup Materi / Bab *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1–3 Bangun Datar & Pecahan' })}
-            ${ui.field('jumlah_soal', 'Jumlah Butir Soal', '', { type: 'number', max: 100, placeholder: 'Contoh: 15' })}
-            ${ui.selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
+            ${ui.field('jumlah_soal', 'Jumlah Butir Soal / Aspek', '', { type: 'number', max: 100, placeholder: 'Contoh: 15' })}
+            ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
             ${ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS)}
             ${ui.field('year', 'Tahun Ajaran', '', { max: 40, placeholder: 'Contoh: 2026/2027' })}
           `,
@@ -160,8 +195,21 @@ export const asesmenCategory = {
       },
       buildPrompt({ params, baseRule, signRule, opsiPG }) {
         const isPaud = isPaudTkLevel(params.level);
+        const isPraktik = isPaudPraktikMode(params.bentuk_soal);
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, false, isPaud);
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+
+        if (isPraktik) {
+          return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB BANK MATERI UJIAN PRAKTIK / LISAN PAUD / TK / RA:
+1. A. IDENTITAS INSTRUMEN — tulis sebagai daftar singkat (Nama Penyusun, Instansi, Mata Pelajaran, Fase / Kelas, Lingkup Materi, Tahun Ajaran, Jumlah Aspek, Bentuk Ujian: Praktik / Lisan & Observasi).
+2. B. DAFTAR MATERI UJIAN & PANDUAN PELAKSANAAN:
+${bentukInstruction}
+3. C. ${PAUD_PRAKTIK_PENILAIAN_BLOCK}
+4. ${signRule}`;
+        }
+
         return `${baseRule}
 ${diffRule}
 STRUKTUR WAJIB BANK SOAL (DOKUMEN GURU):
@@ -197,8 +245,8 @@ ${bentukInstruction}
             ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: IPAS' })}
             ${ui.levelSelectBlock()}
             ${ui.field('topic', 'Lingkup Materi / Jenis Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Kisi-Kisi SAS Ganjil Bab 1–4' })}
-            ${ui.field('jumlah_soal', 'Total Nomor Soal', '', { type: 'number', max: 100, placeholder: 'Contoh: 25' })}
-            ${ui.selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
+            ${ui.field('jumlah_soal', 'Total Nomor Soal / Aspek', '', { type: 'number', max: 100, placeholder: 'Contoh: 25' })}
+            ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
             ${ui.selectField('tingkat_kesulitan', 'Sebaran Level Kognitif', DIFFICULTY_OPTIONS)}
             ${ui.field('year', 'Tahun Ajaran', '', { max: 40, placeholder: 'Contoh: 2026/2027' })}
           `,
@@ -212,7 +260,7 @@ ${bentukInstruction}
         const isPaud = isPaudTkLevel(params.level);
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
         const levelRule = isPaud
-          ? 'Khusus jenjang PAUD / TK, gunakan HANYA level dasar yang sangat mudah (Mengenal / C1 dan Menyebutkan atau Memahami Sederhana / C2); DILARANG mencantumkan level L3 atau C4–C6 (HOTS).'
+          ? 'Khusus jenjang PAUD / TK, gunakan HANYA level dasar yang sangat mudah (Mengenal / C1 dan Menyebutkan atau Memahami Sederhana / C2) dengan bentuk penilaian Praktik / Lisan / Observasi; DILARANG mencantumkan level L3 atau C4–C6 (HOTS).'
           : 'Pastikan total nomor soal persis sesuai permintaan dan sebaran level kognitif (L1/C1–C2, L2/C3, L3/C4–C6) proporsional.';
         return `${baseRule}
 ${diffRule}
@@ -245,8 +293,23 @@ STRUKTUR WAJIB KISI-KISI PENULISAN SOAL:
       },
       buildPrompt({ params, baseRule, opsiPG }) {
         const isPaud = isPaudTkLevel(params.level);
+        const isPraktik = isPaudPraktikMode(params.bentuk_soal);
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
         const diffRule = isPaud ? buildDifficultyRule('', params.level) : '';
+
+        if (isPraktik) {
+          return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB ASESMEN DIAGNOSTIK PAUD / TK / RA (PRAKTIK / LISAN & OBSERVASI):
+- JANGAN menulis ulang judul dan JANGAN menulis kolom biodata siswa karena sistem sudah mencetak kotak biodata otomatis di atas.
+- JANGAN menulis blok tanda tangan "Mengetahui,".
+1. Mulai dari "PETUNJUK PELAKSANAAN:" (2–3 poin singkat untuk guru/orang tua agar penilaian dilakukan sambil bermain dan menyenangkan).
+2. BAGIAN A: OBSERVASI KESIAPAN NON-KOGNITIF — 3–4 poin pengamatan singkat (suasana hati anak, keberanian berkomunikasi, dan minat bermain).
+3. BAGIAN B: ASESMEN KOGNITIF & MOTORIK AWAL:
+${bentukInstruction}
+4. ${PAUD_PRAKTIK_PENILAIAN_BLOCK}`;
+        }
+
         return `${baseRule}
 ${diffRule}
 STRUKTUR WAJIB ASESMEN DIAGNOSTIK (LEMBAR SISWA):
@@ -283,8 +346,22 @@ ${bentukInstruction}
       },
       buildPrompt({ params, baseRule, opsiPG }) {
         const isPaud = isPaudTkLevel(params.level);
+        const isPraktik = isPaudPraktikMode(params.bentuk_soal);
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+
+        if (isPraktik) {
+          return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB ASESMEN FORMATIF PAUD / TK / RA (PRAKTIK / LISAN & OBSERVASI):
+- JANGAN menulis ulang judul dan JANGAN menulis kolom biodata siswa karena sistem sudah mencetak kotak biodata otomatis di atas.
+- JANGAN menulis blok tanda tangan "Mengetahui,".
+1. Langsung mulai dari "PETUNJUK PELAKSANAAN:" (2–3 poin singkat bagi guru: beri tanda centang ✓ pada kolom BB, MB, BSH, atau SB sesuai pengamatan langsung terhadap anak).
+2. Lanjutkan langsung ke isi penilaian:
+${bentukInstruction}
+3. ${PAUD_PRAKTIK_PENILAIAN_BLOCK}`;
+        }
+
         return `${baseRule}
 ${diffRule}
 STRUKTUR WAJIB ASESMEN FORMATIF (LEMBAR UJIAN SISWA):
@@ -321,8 +398,22 @@ ${bentukInstruction}
       },
       buildPrompt({ params, baseRule, opsiPG }) {
         const isPaud = isPaudTkLevel(params.level);
+        const isPraktik = isPaudPraktikMode(params.bentuk_soal);
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+
+        if (isPraktik) {
+          return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB ASESMEN SUMATIF PAUD / TK / RA (PRAKTIK / LISAN & OBSERVASI):
+- JANGAN menulis ulang judul dan JANGAN menulis kolom biodata siswa karena sistem sudah mencetak kotak biodata otomatis di atas.
+- JANGAN menulis blok tanda tangan "Mengetahui,".
+1. Langsung mulai dari "PETUNJUK PELAKSANAAN:" (2–3 poin singkat bagi guru: penilaian dilakukan melalui praktik langsung, tanya jawab lisan, dan pengamatan; beri tanda centang ✓ pada kolom BB, MB, BSH, atau SB).
+2. Lanjutkan langsung ke isi penilaian:
+${bentukInstruction}
+3. ${PAUD_PRAKTIK_PENILAIAN_BLOCK}`;
+        }
+
         return `${baseRule}
 ${diffRule}
 STRUKTUR WAJIB ASESMEN SUMATIF (LEMBAR UJIAN SISWA):
