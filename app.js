@@ -559,6 +559,26 @@ function normalizeLooseTables(rawText) {
   return out.join('\n');
 }
 
+
+function sanitizeDocumentLine(line, isExamDoc) {
+  let out = String(line || '');
+  // Perbaiki typo kapitalisasi pada judul petunjuk soal
+  out = out
+    .replace(/\bPETUNJukan\b/g, 'PETUNJUK')
+    .replace(/\bPetunjukan\b/g, 'Petunjuk')
+    .replace(/\bPETUNJUKAN\b/g, 'PETUNJUK PENGERJAAN');
+  // Sembunyikan label tingkat kesulitan/kognitif di awal soal pada lembar ujian/LKPD siswa
+  if (isExamDoc) {
+    out = out.replace(
+      /^(\s*(?:[\-\*\u2022]\s*)?(?:\d+[\.\)]\s*)?)(?:\*\*)?[\(\[]\s*(?:sangat\s*mudah|mudah|sedang|sulit|sukar|hots|l[1-3]|c[1-6](?:\s*[-–]\s*c[1-6])?|paud(?:\s*\/\s*tk)?|tk)\s*[\)\]](?:\*\*)?\s*/i,
+      '$1'
+    );
+  }
+  return out;
+}
+
+
+
 function stripExamMetaPreamble(rawText, isExamDoc) {
   if (!isExamDoc) return normalizeLooseTables(rawText);
   const lines = String(rawText || '').split('\n');
@@ -2537,7 +2557,7 @@ function renderPaperPreview() {
       tableColSpecs = [];
     }
 
-    const cleanRow = tRow.replace(/^([#>\s]+)/g, '').trim();
+   const cleanRow = sanitizeDocumentLine(tRow.replace(/^([#>\s]+)/g, '').trim(), isExamDoc);
     if (!cleanRow) {
       flushPreviewKv();
       flushPreviewLetterMeta();
@@ -3717,7 +3737,7 @@ async function buildNativeDocx(cfg) {
       flushTable();
     }
 
-    let cleanRow = cleanMathText(tRow.replace(/^([#>\s]+)/g, '').trim());
+   let cleanRow = sanitizeDocumentLine(cleanMathText(tRow.replace(/^([#>\s]+)/g, '').trim()), cfg.isExamDoc);
     cleanRow = cleanRow.replace(/^([0-9]+\.|[a-z][\.\)]|\-|\*)\s*>\s*/i, '$1 ');
 
     // Blok Kepala Surat Dinas (Nomor / Lampiran / Hal tanpa bullet)
@@ -4398,7 +4418,7 @@ async function exportDocument(format) {
           isHeaderRow = true;
         }
 
-        let cleanRow = tRow.replace(/^([#>\s]+)/g, '').trim(); 
+        let cleanRow = sanitizeDocumentLine(tRow.replace(/^([#>\s]+)/g, '').trim(), isExamDoc);
         cleanRow = cleanRow.replace(/\\left\b/gi, '').replace(/\\right\b/gi, '').replace(/\\cdot\b/gi, '×');
         cleanRow = cleanRow.replace(/\\times/gi, '×'); 
         cleanRow = cleanRow.replace(/\\dots/gi, '...'); 
