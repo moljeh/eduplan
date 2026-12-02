@@ -7,13 +7,12 @@
  */
 
 const DIFFICULTY_OPTIONS = [
-  'Seimbang (30% Mudah · 50% Sedang · 20% HOTS)',
-  'Sangat Mudah / PAUD-TK (Bermain & Mengenal Dasar)',
-  'Dasar / Mudah (C1–C2)',
-  'Dominan HOTS / Penalaran (C4–C6)',
-  'Kontekstual Literasi & Numerasi'
+  { value: 'Seimbang (30% Mudah · 50% Sedang · 20% HOTS)', text: 'Seimbang (Mudah–HOTS)' },
+  { value: 'Sangat Mudah / PAUD-TK (Bermain & Mengenal Dasar)', text: 'Sangat Mudah (PAUD / TK)' },
+  { value: 'Dasar / Mudah (C1–C2)', text: 'Dasar / Mudah (C1–C2)' },
+  { value: 'Dominan HOTS / Penalaran (C4–C6)', text: 'Dominan HOTS (C4–C6)' },
+  { value: 'Kontekstual Literasi & Numerasi', text: 'Literasi & Numerasi' }
 ];
-
 function isPaudTkLevel(level) {
   return /\b(paud|tk|ra|kb|taman\s*kanak|kelompok\s*bermain)\b/i.test(String(level || ''));
 }
