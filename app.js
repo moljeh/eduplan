@@ -1977,10 +1977,15 @@ async function generate(form) {
   const userIdentifier = state.token || state.user?.email;
 
   // 1. LANGSUNG pindah ke layar Editor seketika saat tombol Generate diklik
+  const menuName = title(params.type);
+  const shortLevel = String(params.level || '').replace(/\s*\(Fase[^)]*\)/i, '').trim();
+  const autoTitleMain = [menuName, params.subject, shortLevel].filter(Boolean).join(' ');
+  const autoTitle = params.topic ? `${autoTitleMain} - ${params.topic}` : autoTitleMain;
+
   const docData = {
     id: '',
     owner: userIdentifier,
-    title: `Draf ${params.type.replace(/_/g, ' ')} - ${params.topic || 'Baru'}`,
+    title: autoTitle.slice(0, 180),
     type: params.type,
     provider: params.provider || 'gemini',
     subject: params.subject || '',
