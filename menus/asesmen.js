@@ -99,7 +99,7 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
         : '');
   const isianSpaceRule = isianPrompt(isStudentSheet, isPaud);
   const matchRule = isPaud
-    ? `Setiap baris pasangan WAJIB super mudah dan konkret untuk anak TK (1–3 kata atau 1 huruf/hijaiyah saja, misal: "1. Suara kucing <==> a. Meong" atau "1. Huruf ا <==> a. Huruf ب") dengan urutan kanan diacak. Sertakan juga 1 ilustrasi <svg width="420" height="170" viewBox="0 0 420 170" style="max-width:100%;height:auto;"> sederhana (kotak angka/huruf/hijaiyah di kiri dan kotak bentuk/huruf/hijaiyah acak di kanan menggunakan <rect>, <circle>, <polygon>, <text>) agar anak bisa berlatih menarik garis.`
+    ? `Batasi maksimal 6–8 pasangan saja agar nyaman dikerjakan anak TK (kecuali jumlah diminta lebih sedikit). Setiap baris pasangan WAJIB memakai format "1. [Kiri] <==> [Kanan]" dengan isi 1–2 kata atau 1 huruf/angka/hijaiyah saja. Di sisi kanan JANGAN memakai awalan huruf pilihan seperti "a. ", "b. ", atau "c. " — langsung tulis isi pasangannya saja (contoh: "1. Huruf A <==> Bola" atau "1. Huruf ا <==> Huruf ب"). WAJIB MENGACAK urutan di sisi kanan agar tidak sejajar lurus dengan sisi kiri, dan JANGAN menulis kalimat "Petunjuk: Tariklah garis..." lagi jika di atas sudah ada petunjuk pengerjaan.`
     : `Setiap baris pasangan WAJIB memakai format: "1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]" dengan urutan kanan diacak.`;
 
   if (bentuk === 'Campuran') {
