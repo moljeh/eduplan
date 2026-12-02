@@ -1,0 +1,496 @@
+/**
+ * ============================================================================
+ * KATEGORI 3: ASESMEN (8 Sub-Menu)
+ * Sub-menu: Bank Soal, Kisi-Kisi, Asesmen Diagnostik, Asesmen Formatif,
+ *           Asesmen Sumatif, Rubrik Penilaian, Lembar Observasi, Jurnal Sikap
+ * ============================================================================
+ */
+
+const DIFFICULTY_OPTIONS = [
+  'Seimbang (30% Mudah · 50% Sedang · 20% HOTS)',
+  'Sangat Mudah / PAUD-TK (Bermain & Mengenal Dasar)',
+  'Dasar / Mudah (C1–C2)',
+  'Dominan HOTS / Penalaran (C4–C6)',
+  'Kontekstual Literasi & Numerasi'
+];
+
+function isPaudTkLevel(level) {
+  return /\b(paud|tk|ra|kb|taman\s*kanak|kelompok\s*bermain)\b/i.test(String(level || ''));
+}
+
+function buildDifficultyRule(tingkatKesulitan, level) {
+  if (isPaudTkLevel(level)) {
+    return `ATURAN MUTLAK JENJANG PAUD / TK (USIA 4–6 TAHUN — 100% SANGAT MUDAH):
+- DILARANG KERAS membuat soal sulit, agak sulit, soal HOTS (C4–C6), soal cerita panjang, penalaran abstrak, teka-teki rumit, atau hitungan di atas 10 (kecuali diminta langsung di instruksi khusus).
+- Semua soal WAJIB 100% sangat mudah, konkret, akrab dengan dunia sehari-hari anak usia 4–6 tahun, dan cocok dibacakan secara lisan oleh guru.
+- Gunakan kalimat super pendek (maksimal 5–8 kata per soal) dengan kosakata sederhana yang sudah dikenal anak.
+- Fokus hanya pada pengenalan dasar: huruf A–Z, angka 1–10, warna, bentuk dasar, hewan, buah, anggota tubuh, keluarga, benda sekitar, dan kebiasaan baik sehari-hari.`;
+  }
+
+  const chosen = tingkatKesulitan || DIFFICULTY_OPTIONS[0];
+  if (/kelas\s*[12]\b|fase\s*a\b/i.test(String(level || '')) && /seimbang|hots/i.test(chosen)) {
+    return `PROPORSI TINGKAT KESULITAN (DISESUAIKAN KELAS 1–2 SD / FASE A): ${chosen} — tetap jaga seluruh soal konkret, pendek, dan mudah dipahami anak usia 6–8 tahun; penalaran maksimal berupa penerapan sehari-hari yang sederhana, hindari soal berbelit.`;
+  }
+
+  return `PROPORSI TINGKAT KESULITAN / FOKUS SOAL: ${chosen} — pastikan komposisi soal, stimulus bacaan/kasus, dan variasi level kognitif mengikuti fokus ini secara konsisten.`;
+}
+
+function isianPrompt(isStudentSheet, isPaud = false) {
+  if (isPaud) {
+    return 'buat pertanyaan super pendek (4–7 kata) yang jawabannya cukup 1 kata atau 1 angka dasar (1–10), akhiri dengan titik-titik (".......................") agar guru dapat membacakan atau membimbing anak menjawab.';
+  }
+  return isStudentSheet
+    ? 'akhiri setiap pernyataan/pertanyaan dengan titik-titik isian yang rapi ("...........................") agar siap ditulis tangan siswa.'
+    : 'gunakan titik-titik ("...........") untuk menandai bagian yang harus diisi peserta didik.';
+}
+
+function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, isPaud = false) {
+  const bentuk = bentukSoal || 'Pilihan Ganda';
+  const pgRule = isPaud
+    ? `Untuk Pilihan Ganda, gunakan kalimat pertanyaan super singkat (maksimal 5–8 kata) dan tuliskan tepat 3 pilihan jawaban ${opsiPG} pada baris terpisah; setiap pilihan WAJIB hanya 1–2 kata yang sangat mudah (contoh: "A. Merah", "B. Biru", "C. Kuning").`
+    : `Untuk Pilihan Ganda, tuliskan setiap opsi ${opsiPG} pada baris terpisah.`;
+  const uraianSpaceRule = isPaud
+    ? ` Susun pertanyaan lisan super sederhana yang bisa dijawab anak usia 4–6 tahun secara spontan dalam 1–3 kata (contoh: "Sebutkan warna pisang yang sudah matang!").${isStudentSheet ? ' Sediakan 1 baris titik-titik singkat ("Jawaban: ............................................................").' : ''}`
+    : (isStudentSheet
+        ? ` Di bawah setiap soal Uraian, sediakan 2 baris titik-titik jawaban siap tulis tangan ("Jawaban: ........................................................................").`
+        : '');
+  const isianSpaceRule = isianPrompt(isStudentSheet, isPaud);
+  const matchRule = isPaud
+    ? `Setiap baris pasangan WAJIB super mudah dan konkret untuk anak TK (1–3 kata saja, misal: "1. Suara kucing <==> a. Meong" atau "2. Warna rumput <==> b. Hijau") dengan urutan kanan diacak.`
+    : `Setiap baris pasangan WAJIB memakai format: "1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]" dengan urutan kanan diacak.`;
+
+  if (bentuk === 'Campuran') {
+    return `STRUKTUR BENTUK SOAL (CAMPURAN):
+- Bagi seluruh soal secara proporsional sesuai jumlah soal menjadi 4 bagian: BAGIAN A: PILIHAN GANDA, BAGIAN B: MENJODOHKAN, BAGIAN C: ISIAN SINGKAT, dan BAGIAN D: URAIAN.
+- ${pgRule}
+- Khusus BAGIAN B (Menjodohkan), tuliskan petunjuk persis: "Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!" (JANGAN menyebut simbol <==> di dalam teks petunjuk). ${matchRule}
+- Untuk BAGIAN C (Isian Singkat), ${isianSpaceRule}
+- Untuk BAGIAN D (Uraian), susun pertanyaan bernomor urut.${uraianSpaceRule}`;
+  }
+  if (bentuk === 'Menjodohkan') {
+    return `STRUKTUR BENTUK SOAL (MENJODOHKAN):
+- Buat SELURUH soal dalam bentuk menjodohkan (tarik garis). JANGAN membuat bagian Pilihan Ganda.
+- Tuliskan petunjuk persis: "Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!" (JANGAN menyebut simbol <==> di dalam teks petunjuk).
+- ${matchRule}`;
+  }
+  if (bentuk === 'Pilihan Ganda') {
+    return `STRUKTUR BENTUK SOAL (PILIHAN GANDA):
+- Buat SELURUH soal dalam bentuk Pilihan Ganda bernomor urut.
+- ${pgRule}`;
+  }
+  if (bentuk === 'Isian Singkat') {
+    return `STRUKTUR BENTUK SOAL (ISIAN SINGKAT):
+- Buat SELURUH soal dalam bentuk Isian Singkat bernomor urut. JANGAN membuat bagian Pilihan Ganda.
+- ${isianSpaceRule}`;
+  }
+  if (bentuk === 'Uraian') {
+    return `STRUKTUR BENTUK SOAL (URAIAN):
+- Buat SELURUH soal dalam bentuk Uraian bernomor urut. JANGAN membuat bagian Pilihan Ganda.${uraianSpaceRule}`;
+  }
+  return `STRUKTUR BENTUK SOAL (${bentuk.toUpperCase()}):
+- Buat SELURUH soal dalam bentuk ${bentuk} bernomor urut. JANGAN membuat bagian Pilihan Ganda.`;
+}
+
+const PENSKORAN_BLOCK = `PEDOMAN PENSKORAN DAN CARA PENILAIAN (wajib diletakkan tepat di bawah KUNCI JAWABAN):
+1. Tulis baris "1. Tabel Rincian Skor", lalu tepat di bawahnya WAJIB sajikan tabel Markdown utuh (DILARANG memakai tanda bullet - atau * di depan baris tabel) dengan format persis:
+| Jenis Soal | Jumlah Soal | Skor per Soal | Skor Maksimal |
+| --- | --- | --- | --- |
+(isi tiap jenis soal yang digunakan, lalu akhiri dengan baris: | **Total Skor Maksimal** | ... | - | **...** |). Jika ada soal Uraian, tuliskan 1–2 kalimat singkat kriteria penskoran uraian di bawah tabel.
+2. Tulis baris "2. Rumus Penilaian", lalu tuliskan: Nilai Akhir = (Total Skor Diperoleh ÷ Total Skor Maksimal) × 100.
+3. Tulis baris "3. Contoh Perhitungan", berisi 1 contoh perhitungan singkat agar guru langsung paham.
+4. Tulis baris "4. Kategori Predikat Nilai", lalu tepat di bawahnya WAJIB sajikan tabel Markdown utuh (DILARANG memakai tanda bullet) dengan kolom: | Rentang Nilai | Predikat | (90–100 Sangat Baik, 75–89 Baik, 60–74 Cukup, < 60 Perlu Bimbingan).`;
+
+function buildStudentExamForm(ui, { countPlaceholder = 'Contoh: 10', showDifficulty = true } = {}) {
+  return {
+    grid: `
+      ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / Matematika' })}
+      ${ui.levelSelectBlock()}
+      ${ui.field('topic', 'Materi / Bab / Lingkup Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1 - Pecahan / Mengenal Warna & Angka' })}
+      ${ui.field('jumlah_soal', 'Jumlah Soal', '', { type: 'number', max: 100, placeholder: countPlaceholder })}
+      ${ui.selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
+      ${showDifficulty ? ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS) : ''}
+      ${ui.field('duration', 'Alokasi Waktu Ujian', '', { max: 60, placeholder: 'Contoh: 60 Menit' })}
+      ${ui.field('doc_date', 'Hari / Tanggal Ujian (opsional)', '', { type: 'date' })}
+    `,
+    textareas: `
+      ${ui.textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan / Ayat', ui.refPlaceholder)}
+      ${ui.textarea('instructions', 'Instruksi Khusus', 'Contoh: Buat soal kontekstual, sertakan kunci jawaban dan pedoman penskoran di akhir.')}
+    `
+  };
+}
+
+export const asesmenCategory = {
+  key: 'asesmen',
+  title: 'Asesmen',
+  icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>`,
+
+  items: {
+    /* ----------------------------------------------------------------------
+     * 1. Bank Soal (Dokumen Guru)
+     * ---------------------------------------------------------------------- */
+    bank_soal: {
+      title: 'Bank Soal',
+      description: 'Kumpulan butir soal arsip guru lengkap dengan pembahasan & pedoman penskoran.',
+      tokenCost: 1000,
+      headerMode: 'official_doc',
+      signatureMode: 'dual',
+      pageOrientation: 'portrait',
+      allowSvg: true,
+      labels: {},
+      referenceExample: [
+        'Indikator Soal:\n1. Peserta didik dapat menghitung luas segitiga (HOTS C4).\n2. Peserta didik dapat menentukan keliling persegi panjang (C3).',
+        'Konteks Bacaan: [Tempelkan teks bacaan singkat jika ada]',
+        'Kondisi: Fokus pada soal cerita kontekstual yang variatif.'
+      ],
+      buildForm(ui) {
+        return {
+          grid: `
+            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Matematika / IPAS' })}
+            ${ui.levelSelectBlock()}
+            ${ui.field('topic', 'Lingkup Materi / Bab *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1–3 Bangun Datar & Pecahan' })}
+            ${ui.field('jumlah_soal', 'Jumlah Butir Soal', '', { type: 'number', max: 100, placeholder: 'Contoh: 15' })}
+            ${ui.selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
+            ${ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS)}
+            ${ui.field('year', 'Tahun Ajaran', '', { max: 40, placeholder: 'Contoh: 2026/2027' })}
+          `,
+          textareas: `
+            ${ui.textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan / Ayat', ui.refPlaceholder)}
+            ${ui.textarea('instructions', 'Instruksi Khusus', 'Contoh: Sertakan pembahasan singkat tiap nomor pada bagian kunci jawaban.')}
+          `
+        };
+      },
+      buildPrompt({ params, baseRule, signRule, opsiPG }) {
+        const isPaud = isPaudTkLevel(params.level);
+        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, false, isPaud);
+        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+        return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB BANK SOAL (DOKUMEN GURU):
+1. A. IDENTITAS BANK SOAL — tulis sebagai daftar singkat (Nama Penyusun, Instansi, Mata Pelajaran, Fase / Kelas, Lingkup Materi, Tahun Ajaran, Jumlah Soal, Bentuk Soal).
+2. B. DAFTAR BUTIR SOAL — susun seluruh soal bernomor urut sesuai aturan berikut (JANGAN menyisipkan kunci jawaban di bawah tiap butir soal):
+${bentukInstruction}
+3. ${signRule} (letakkan tepat di akhir B. DAFTAR BUTIR SOAL, sebelum KUNCI JAWABAN agar kunci jawaban & penskoran mulai pada halaman baru).
+4. KUNCI JAWABAN DAN PEMBAHASAN — tuliskan kunci jawaban lengkap dengan pembahasan singkat tiap nomor.
+5. ${PENSKORAN_BLOCK}`;
+      }
+    },
+
+    /* ----------------------------------------------------------------------
+     * 2. Kisi-Kisi
+     * ---------------------------------------------------------------------- */
+    kisi_kisi: {
+      title: 'Kisi-Kisi',
+      description: 'Cetak biru penyusunan soal resmi berisi TP, indikator, level kognitif, & nomor soal.',
+      tokenCost: 1000,
+      headerMode: 'official_doc',
+      signatureMode: 'dual',
+      pageOrientation: 'landscape',
+      allowSvg: false,
+      labels: { jumlah: 'Total Nomor Soal' },
+      referenceExample: [
+        'Tujuan Pembelajaran: Menganalisis sistem pencernaan manusia.',
+        'Materi Pokok: Organ pencernaan dan fungsinya.',
+        'Sebaran Kognitif: 30% L1 (C1–C2), 50% L2 (C3), 20% L3 (C4–C5).'
+      ],
+      buildForm(ui) {
+        return {
+          grid: `
+            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: IPAS' })}
+            ${ui.levelSelectBlock()}
+            ${ui.field('topic', 'Lingkup Materi / Jenis Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Kisi-Kisi SAS Ganjil Bab 1–4' })}
+            ${ui.field('jumlah_soal', 'Total Nomor Soal', '', { type: 'number', max: 100, placeholder: 'Contoh: 25' })}
+            ${ui.selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
+            ${ui.selectField('tingkat_kesulitan', 'Sebaran Level Kognitif', DIFFICULTY_OPTIONS)}
+            ${ui.field('year', 'Tahun Ajaran', '', { max: 40, placeholder: 'Contoh: 2026/2027' })}
+          `,
+          textareas: `
+            ${ui.textarea('reference', 'Daftar TP / CP & Materi Pokok', ui.refPlaceholder)}
+            ${ui.textarea('instructions', 'Catatan Khusus Kisi-Kisi', 'Contoh: Pastikan setiap indikator soal memakai kalimat operasional (Disajikan ..., peserta didik mampu ...).')}
+          `
+        };
+      },
+      buildPrompt({ params, baseRule, signRule }) {
+        const isPaud = isPaudTkLevel(params.level);
+        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+        const levelRule = isPaud
+          ? 'Khusus jenjang PAUD / TK, gunakan HANYA level dasar yang sangat mudah (Mengenal / C1 dan Menyebutkan atau Memahami Sederhana / C2); DILARANG mencantumkan level L3 atau C4–C6 (HOTS).'
+          : 'Pastikan total nomor soal persis sesuai permintaan dan sebaran level kognitif (L1/C1–C2, L2/C3, L3/C4–C6) proporsional.';
+        return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB KISI-KISI PENULISAN SOAL:
+1. A. IDENTITAS KISI-KISI — daftar singkat (Nama Penyusun, Instansi, Mata Pelajaran, Fase / Kelas, Jenis Ujian, Tahun Ajaran, Jumlah Soal, Bentuk Soal).
+2. B. TABEL KISI-KISI SOAL — WAJIB sajikan dalam tabel Markdown 6 kolom: | No | Tujuan Pembelajaran / Materi | Indikator Soal | Level | Bentuk Soal | No. Soal |. Gunakan rumusan indikator operasional yang jelas. ${levelRule}
+3. ${signRule}`;
+      }
+    },
+
+    /* ----------------------------------------------------------------------
+     * 3. Asesmen Diagnostik (Lembar Siswa)
+     * ---------------------------------------------------------------------- */
+    asesmen_diagnostik: {
+      title: 'Asesmen Diagnostik',
+      description: 'Pemetaan kesiapan awal (Non-Kognitif & Kognitif) beserta panduan diferensiasi.',
+      tokenCost: 500,
+      headerMode: 'student_sheet',
+      signatureMode: 'none',
+      pageOrientation: 'portrait',
+      allowSvg: true,
+      labels: {},
+      referenceExample: [
+        'Tujuan asesmen: Mengetahui pemahaman dasar siswa tentang operasi hitung campuran sebelum masuk materi Aljabar.',
+        'Materi prasyarat: Penjumlahan, pengurangan, perkalian, dan pembagian bilangan bulat.',
+        'Konteks siswa: Latar belakang siswa beragam, butuh instrumen yang ramah dan tidak mengintimidasi.'
+      ],
+      buildForm(ui) {
+        return buildStudentExamForm(ui, { countPlaceholder: 'Contoh: 6', showDifficulty: false });
+      },
+      buildPrompt({ params, baseRule, opsiPG }) {
+        const isPaud = isPaudTkLevel(params.level);
+        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
+        const diffRule = isPaud ? buildDifficultyRule('', params.level) : '';
+        return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB ASESMEN DIAGNOSTIK (LEMBAR SISWA):
+- JANGAN menulis ulang judul dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetak kotak biodata siswa otomatis di atas.
+- JANGAN menulis blok tanda tangan "Mengetahui," karena ini adalah lembar pengerjaan siswa.
+1. Mulai dari "PETUNJUK PENGERJAAN:" (2–3 poin singkat, ramah, dan tidak mengintimidasi siswa${isPaud ? '; sebutkan bahwa guru membantu membacakan soal secara lisan' : ''}).
+2. BAGIAN A: ASESMEN NON-KOGNITIF — 3–4 pertanyaan singkat dan santai mengenai perasaan, minat, serta kebiasaan/gaya belajar siswa di rumah maupun di kelas (sertakan pilihan ceklis atau titik-titik jawaban singkat).
+3. BAGIAN B: ASESMEN KOGNITIF AWAL — susun soal prasyarat ${isPaud ? 'yang 100% sangat mudah dan ramah anak usia 4–6 tahun' : 'dari mudah ke sedang'} untuk memetakan kemampuan dasar siswa sesuai aturan berikut:
+${bentukInstruction}
+4. Buat bagian terpisah di paling bawah berjudul "KUNCI JAWABAN".
+5. Tepat di bawah KUNCI JAWABAN, buat subjudul "PANDUAN PEMETAAN DAN TINDAK LANJUT" berisi tabel Markdown 3 kelompok (Paham Utuh, Paham Sebagian, Belum Paham) dengan kolom: | No | Kategori Pemahaman | Kriteria Skor | Rencana Tindak Lanjut / Diferensiasi |.`;
+      }
+    },
+
+    /* ----------------------------------------------------------------------
+     * 4. Asesmen Formatif (Lembar Siswa)
+     * ---------------------------------------------------------------------- */
+    asesmen_formatif: {
+      title: 'Asesmen Formatif',
+      description: 'Evaluasi harian/tengah pembelajaran untuk memantau pemahaman & memberi umpan balik.',
+      tokenCost: 500,
+      headerMode: 'student_sheet',
+      signatureMode: 'none',
+      pageOrientation: 'portrait',
+      allowSvg: true,
+      labels: {},
+      referenceExample: [
+        'TP yang dinilai: Menyajikan hasil observasi lingkungan sekitar.',
+        'Bukti yang diharapkan: Pemahaman konsep inti dan penerapan sederhana.',
+        'Catatan: Fokus pada instrumen untuk memberi umpan balik langsung selama proses belajar.'
+      ],
+      buildForm(ui) {
+        return buildStudentExamForm(ui, { countPlaceholder: 'Contoh: 10', showDifficulty: true });
+      },
+      buildPrompt({ params, baseRule, opsiPG }) {
+        const isPaud = isPaudTkLevel(params.level);
+        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
+        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+        return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB ASESMEN FORMATIF (LEMBAR UJIAN SISWA):
+- JANGAN menulis ulang judul ujian/mapel/fase/topik dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetak kotak biodata siswa otomatis di atas.
+- JANGAN menulis blok tanda tangan "Mengetahui," karena ini adalah lembar pengerjaan siswa.
+1. Langsung mulai dari "PETUNJUK PENGERJAAN:" (maksimal 3 poin singkat${isPaud ? ', ramah anak, dan sebutkan guru membacakan soal secara lisan' : ''}).
+2. Lanjutkan langsung ke daftar soal sesuai aturan berikut:
+${bentukInstruction}
+3. Pisahkan SOAL dan KUNCI JAWABAN: tuliskan SELURUH soal dulu sampai nomor terakhir, JANGAN menyisipkan kunci jawaban di bawah tiap soal.
+4. Buat bagian baru berjudul "KUNCI JAWABAN" di paling bawah dokumen.
+5. ${PENSKORAN_BLOCK}`;
+      }
+    },
+
+    /* ----------------------------------------------------------------------
+     * 5. Asesmen Sumatif (Lembar Siswa)
+     * ---------------------------------------------------------------------- */
+    asesmen_sumatif: {
+      title: 'Asesmen Sumatif',
+      description: 'Naskah ulangan bab, STS, atau SAS lengkap dengan kotak biodata, kunci, & penskoran.',
+      tokenCost: 1000,
+      headerMode: 'student_sheet',
+      signatureMode: 'none',
+      pageOrientation: 'portrait',
+      allowSvg: true,
+      labels: {},
+      referenceExample: [
+        'Lingkup Materi: Bab 1 hingga Bab 3 (Tata Surya, Bumi, Gerhana).',
+        'Kriteria Ketercapaian: Siswa mampu membedakan gerhana bulan dan matahari dengan minimal skor 75.',
+        'Catatan: Sertakan kunci jawaban dan pedoman penskoran di akhir dokumen.'
+      ],
+      buildForm(ui) {
+        return buildStudentExamForm(ui, { countPlaceholder: 'Contoh: 15', showDifficulty: true });
+      },
+      buildPrompt({ params, baseRule, opsiPG }) {
+        const isPaud = isPaudTkLevel(params.level);
+        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
+        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+        return `${baseRule}
+${diffRule}
+STRUKTUR WAJIB ASESMEN SUMATIF (LEMBAR UJIAN SISWA):
+- JANGAN menulis ulang judul ujian/mapel/fase/topik dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetak kotak biodata siswa otomatis di atas.
+- JANGAN menulis blok tanda tangan "Mengetahui," karena ini adalah lembar pengerjaan siswa.
+1. Langsung mulai dari "PETUNJUK PENGERJAAN:" (maksimal 3 poin singkat${isPaud ? ', ramah anak, dan sebutkan guru membacakan soal secara lisan' : ''}).
+2. Lanjutkan langsung ke daftar soal sesuai aturan berikut:
+${bentukInstruction}
+3. Pisahkan SOAL dan KUNCI JAWABAN: tuliskan SELURUH soal dulu sampai nomor terakhir, JANGAN menyisipkan kunci jawaban di bawah tiap soal.
+4. Buat bagian baru berjudul "KUNCI JAWABAN" di paling bawah dokumen.
+5. ${PENSKORAN_BLOCK}`;
+      }
+    },
+
+    /* ----------------------------------------------------------------------
+     * 6. Rubrik Penilaian
+     * ---------------------------------------------------------------------- */
+    rubrik_penilaian: {
+      title: 'Rubrik Penilaian',
+      description: 'Standar penilaian objektif untuk karya, proyek, atau praktik lengkap dengan rumus nilai.',
+      tokenCost: 500,
+      headerMode: 'official_doc',
+      signatureMode: 'dual',
+      pageOrientation: 'landscape',
+      allowSvg: false,
+      labels: {
+        bentuk: 'Skala Penilaian',
+        topic: 'Produk / Praktik yang Dinilai',
+        duration: 'Periode'
+      },
+      referenceExample: [
+        'Produk yang dinilai: Presentasi kelompok / Poster edukasi hasil praktikum.',
+        'Aspek penilaian: Ketepatan isi materi, kreativitas visual, kerapian, dan penyampaian lisan.',
+        'Catatan: Sertakan rumus konversi nilai ke skala 0–100.'
+      ],
+      buildForm(ui) {
+        return {
+          grid: `
+            ${ui.field('subject', 'Mata Pelajaran / Dimensi P5 *', '', { required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / Gotong Royong & Mandiri' })}
+            ${ui.levelSelectBlock()}
+            ${ui.field('topic', 'Produk / Praktik yang Dinilai *', '', { required: true, max: 200, placeholder: 'Contoh: Presentasi Kelompok / Poster Edukasi' })}
+            ${ui.selectField('bentuk_soal', 'Skala Penilaian', ['Skala 1–4 (Kurang–Sangat Baik)', 'Skala 1–4 (BB, MB, BSH, SB)', 'Ceklis (Ya / Tidak)', 'Catatan Anekdotal'])}
+            ${ui.field('duration', 'Periode / Tanggal', '', { max: 100, placeholder: 'Contoh: Semester Ganjil 2026/2027' })}
+          `,
+          textareas: `
+            ${ui.textarea('reference', 'Aspek / Indikator yang Dinilai', ui.refPlaceholder)}
+            ${ui.textarea('instructions', 'Format Tabel & Rumus Nilai', 'Contoh: Sajikan dalam tabel siap cetak lengkap dengan rumus konversi nilai akhir.')}
+          `
+        };
+      },
+      buildPrompt({ params, baseRule, signRule }) {
+        const skala = params.bentuk_soal || 'Skala 1–4 (Kurang–Sangat Baik)';
+        let tableCols = '| No | Aspek Penilaian | Kurang (1) | Cukup (2) | Baik (3) | Sangat Baik (4) |';
+        if (/bb|mb|bsh|sb/i.test(skala)) {
+          tableCols = '| No | Aspek Penilaian | BB (1) | MB (2) | BSH (3) | SB (4) |';
+        } else if (/ceklis|ya\s*\/\s*tidak/i.test(skala)) {
+          tableCols = '| No | Aspek / Indikator Penilaian | Ya | Tidak | Catatan |';
+        } else if (/anekdotal/i.test(skala)) {
+          tableCols = '| No | Aspek Penilaian | Indikator Keberhasilan | Deskripsi Catatan Pengamatan |';
+        }
+        return `${baseRule}
+STRUKTUR WAJIB RUBRIK PENILAIAN (SKALA: ${skala.toUpperCase()}):
+1. A. IDENTITAS PENILAIAN — daftar singkat (Nama Penyusun, Instansi, Mata Pelajaran, Fase / Kelas, Produk, Skala Penilaian, Periode).
+2. B. TABEL RUBRIK PENILAIAN — WAJIB sajikan dalam tabel Markdown dengan kolom: ${tableCols}. Gunakan deskripsi perilaku yang konkret dan terukur pada tiap tingkat skor.
+3. C. PEDOMAN PENSKORAN DAN KONVERSI NILAI — tuliskan rumus Nilai Akhir = (Total Skor Diperoleh ÷ Skor Maksimal) × 100 serta tabel Markdown kategori predikat nilai (| Rentang Nilai | Predikat |).
+4. ${signRule}`;
+      }
+    },
+
+    /* ----------------------------------------------------------------------
+     * 7. Lembar Observasi
+     * ---------------------------------------------------------------------- */
+    lembar_observasi: {
+      title: 'Lembar Observasi',
+      description: 'Tabel pengamatan perilaku, kolaborasi, dan keaktifan siswa siap cetak & isi.',
+      tokenCost: 500,
+      headerMode: 'official_doc',
+      signatureMode: 'dual',
+      pageOrientation: 'landscape',
+      allowSvg: false,
+      labels: {
+        bentuk: 'Skala Penilaian',
+        topic: 'Fokus Pengamatan',
+        duration: 'Periode'
+      },
+      referenceExample: [
+        'Fokus pengamatan: Keaktifan diskusi kelompok dan kerja sama saat praktikum.',
+        'Indikator perilaku: Berani bertanya, menghargai pendapat teman, menyelesaikan tugas tepat waktu, dan menjaga kebersihan.',
+        'Jumlah baris: 10 baris kosong siap diisi nama siswa.'
+      ],
+      buildForm(ui) {
+        return {
+          grid: `
+            ${ui.field('subject', 'Mata Pelajaran / Dimensi P5 *', '', { required: true, max: 150, placeholder: 'Contoh: IPAS / Gotong Royong & Mandiri' })}
+            ${ui.levelSelectBlock()}
+            ${ui.field('topic', 'Fokus Pengamatan / Aktivitas *', '', { required: true, max: 200, placeholder: 'Contoh: Kerja Sama & Keaktifan Diskusi Kelas' })}
+            ${ui.selectField('bentuk_soal', 'Skala Pengamatan', ['Skala 1–4 (BB, MB, BSH, SB)', 'Skala 1–4 (Kurang–Sangat Baik)', 'Ceklis (Ya / Tidak)'])}
+            ${ui.field('duration', 'Periode / Tanggal', '', { max: 100, placeholder: 'Contoh: Semester Ganjil 2026/2027' })}
+          `,
+          textareas: `
+            ${ui.textarea('reference', 'Aspek / Indikator yang Diamati', ui.refPlaceholder)}
+            ${ui.textarea('instructions', 'Format Tabel', 'Contoh: Sajikan 4 indikator singkat yang mudah diamati dengan 10 baris kosong siap cetak.')}
+          `
+        };
+      },
+      buildPrompt({ params, baseRule, signRule }) {
+        return `${baseRule}
+STRUKTUR WAJIB LEMBAR OBSERVASI PESERTA DIDIK (SKALA: ${params.bentuk_soal || 'Skala 1–4'}):
+1. A. IDENTITAS OBSERVASI — daftar singkat (Nama Penyusun, Instansi, Mata Pelajaran, Fase / Kelas, Fokus Pengamatan, Skala Penilaian, Periode).
+2. B. PETUNJUK PENGISIAN — 2–3 poin singkat penjelasan kode/skor skala penilaian yang dipakai.
+3. C. TABEL PENGAMATAN PESERTA DIDIK — WAJIB sajikan dalam tabel Markdown siap cetak dengan 7 kolom: | No | Nama Peserta Didik | [Aspek 1] | [Aspek 2] | [Aspek 3] | [Aspek 4] | Catatan |. Ganti [Aspek 1..4] dengan 4 indikator pengamatan konkret (judul kolom singkat 1–3 kata agar rapi saat dicetak), lalu buat 10 baris kosong bernomor 1 sampai 10 siap diisi guru.
+4. ${signRule}`;
+      }
+    },
+
+    /* ----------------------------------------------------------------------
+     * 8. Jurnal Sikap
+     * ---------------------------------------------------------------------- */
+    jurnal_sikap: {
+      title: 'Jurnal Sikap',
+      description: 'Catatan anekdotal perkembangan karakter harian berbasis Profil Pelajar Pancasila.',
+      tokenCost: 500,
+      headerMode: 'official_doc',
+      signatureMode: 'dual',
+      pageOrientation: 'landscape',
+      allowSvg: false,
+      labels: {
+        bentuk: 'Dimensi P5 / Sikap',
+        topic: 'Fokus Sikap / Perilaku',
+        duration: 'Periode'
+      },
+      referenceExample: [
+        'Dimensi Profil Pelajar Pancasila: Beriman & Berakhlak Mulia, Gotong Royong, Mandiri, Bernalar Kritis.',
+        'Isi tabel: Rekam kejadian menonjol (positif maupun yang perlu pembinaan) beserta tindak lanjutnya.',
+        'Format: 2 contoh ilustratif di awal diikuti baris kosong siap cetak.'
+      ],
+      buildForm(ui) {
+        return {
+          grid: `
+            ${ui.field('subject', 'Mata Pelajaran / Kelas *', '', { required: true, max: 150, placeholder: 'Contoh: Wali Kelas 5 / Pendidikan Pancasila' })}
+            ${ui.levelSelectBlock()}
+            ${ui.field('topic', 'Fokus Sikap / Pembiasaan *', '', { required: true, max: 200, placeholder: 'Contoh: Kedisiplinan, Kejujuran, & Tanggung Jawab' })}
+            ${ui.selectField('bentuk_soal', 'Dimensi Profil Pelajar Pancasila', [
+              'Semua Dimensi P5',
+              'Beriman, Bertakwa & Berakhlak Mulia',
+              'Gotong Royong & Kerja Sama',
+              'Mandiri & Tanggung Jawab',
+              'Bernalar Kritis & Kreatif',
+              'Berkebinekaan Global'
+            ])}
+            ${ui.field('duration', 'Periode / Bulan', '', { max: 100, placeholder: 'Contoh: Semester Ganjil · November 2026' })}
+          `,
+          textareas: `
+            ${ui.textarea('reference', 'Kejadian Menonjol / Catatan Pembiasaan (opsional)', ui.refPlaceholder)}
+            ${ui.textarea('instructions', 'Format Jurnal', 'Contoh: Sertakan 2 contoh pengisian (1 sikap positif & 1 perlu pembinaan) lalu 8 baris kosong siap cetak.')}
+          `
+        };
+      },
+      buildPrompt({ params, baseRule, signRule }) {
+        const dimensi = params.bentuk_soal || 'Semua Dimensi P5';
+        return `${baseRule}
+FOKUS DIMENSI PROFIL PELAJAR PANCASILA: ${dimensi}
+STRUKTUR WAJIB JURNAL SIKAP (CATATAN ANEKDOTAL):
+1. A. IDENTITAS JURNAL — daftar singkat (Nama Penyusun, Instansi, Mata Pelajaran, Fase / Kelas, Fokus Pengamatan, Dimensi P5: ${dimensi}, Periode).
+2. B. TABEL JURNAL PERKEMBANGAN SIKAP — WAJIB sajikan dalam tabel Markdown 6 kolom: | No | Tanggal | Nama Peserta Didik | Catatan Perilaku | Dimensi P5 / Sikap | Tindak Lanjut |. Isi nomor 1–2 sebagai contoh ilustratif yang relevan dengan "${dimensi}" (1 perilaku positif dan 1 perilaku perlu pembinaan), lalu buat nomor 3–10 berupa baris kosong siap cetak.
+3. ${signRule}`;
+      }
+    }
+  }
+};

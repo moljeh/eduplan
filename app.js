@@ -31,6 +31,17 @@ import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstati
 
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updatePassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
+import {
+  buildAppCatalog,
+  getMenuConfig,
+  getMenuTitle,
+  getMenuDescription,
+  getMenuTokenCost,
+  getMenuReferenceExample,
+  getMenuFormConfig,
+  buildMenuPrompt
+} from "./menus/index.js";
+
 const firebaseConfig = {
   apiKey: "AIzaSyBAOx9xheoXL_pzhpmQvGS5ZGwE3VSc0W8",
   authDomain: "eduplan-ai-85e82.firebaseapp.com",
@@ -52,11 +63,6 @@ const CONFIG = Object.freeze({
   THEME_KEY: 'eduplan-theme',
   PAGE_SIZE: 12
 });
-const TITLES = {
-  rpp: 'RPP', modul_ajar: 'Modul Ajar', atp: 'ATP', cp_rujukan: 'CP Rujukan',
-  tp: 'TP', kktp: 'KKTP', lkpd: 'LKPD', prota: 'Prota', promes: 'Promes',
-  distribusi_tp: 'Distribusi TP'
-};
 
 const state = {
   token: localStorage.getItem(CONFIG.SESSION_KEY) || '',
@@ -231,7 +237,47 @@ const $ = selector => document.querySelector(selector);
 const escapeHTML = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[char]));
-const title = key => TITLES[key] || String(key || '').replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+const title = key => getMenuTitle(key);
+
+function getSignatureData(user = {}, docMeta = {}, rightSignerLabel = 'Guru Mata Pelajaran') {
+  const city = String(user?.city || '').trim();
+  const rawDate = String(docMeta?.doc_date || '').trim();
+  const dateLine = city && rawDate
+    ? `${city}, ${rawDate}`
+    : (city
+        ? `${city}, ..............................`
+        : (rawDate ? `......................., ${rawDate}` : '......................., ..............................'));
+
+  const principalName = String(user?.principalName || '').trim();
+  const principalNip = String(user?.principalNip || '').trim();
+  const teacherName = String(user?.name || '').trim();
+  const teacherNip = String(user?.nip || '').trim();
+
+  return {
+    dateLine,
+    rightRole: rightSignerLabel || 'Guru Mata Pelajaran',
+    principalNameDisplay: principalName || '______________________________',
+    principalNamePdf: principalName ? escapeHTML(principalName) : '&nbsp;',
+    principalNipLine: principalNip ? `NIP. ${principalNip}` : 'NIP. ........................................',
+    principalNipPdf: principalNip ? `NIP. ${escapeHTML(principalNip)}` : 'NIP.',
+    teacherNameDisplay: teacherName || '______________________________',
+    teacherNamePdf: teacherName ? escapeHTML(teacherName) : '..................................................',
+    teacherNipLine: teacherNip ? `NIP. ${teacherNip}` : 'NIP. ........................................',
+    teacherNipPdf: teacherNip ? `NIP. ${escapeHTML(teacherNip)}` : 'NIP.'
+  };
+}
+
+function syncDifficultyForLevel(levelValue) {
+  const diffSelect = document.querySelector('select[name="tingkat_kesulitan"]');
+  if (!diffSelect) return;
+  const isPaud = /\b(paud|tk|ra|kb|taman\s*kanak|kelompok\s*bermain)\b/i.test(String(levelValue || ''));
+  if (isPaud) {
+    const paudOpt = Array.from(diffSelect.options).find(opt => /paud/i.test(opt.value));
+    if (paudOpt) diffSelect.value = paudOpt.value;
+  } else if (/paud/i.test(diffSelect.value)) {
+    diffSelect.selectedIndex = 0;
+  }
+}
 
 const formatIndoDate = value => {
   if (!value) return '';
@@ -437,6 +483,104 @@ async function run(task, message) {
 
 function formValues(form) { return Object.fromEntries(new FormData(form).entries()); }
 
+const IDENTITY_KEY_RE = /^(nama penyusun|penyusun|nama guru|guru|instansi|satuan pendidikan|sekolah|jenjang|mata pelajaran|mapel|fase\s*\/\s*kelas|kelas\s*\/\s*fase|kelas|fase|topik|materi(?: pokok| pembelajaran)?|bab|tema|tema\s*\/\s*mapel|elemen|alokasi waktu|total alokasi|jumlah jp|tahun ajaran|tahun pelajaran|tahun|semester|kurikulum|model(?: pembelajaran)?|pendekatan(?: kktp)?|target peserta(?: didik)?|target pendengar|target durasi|estimasi durasi|sarana(?: dan prasarana)?|kompetensi awal|profil pelajar(?: pancasila)?|bentuk aktivitas|nama program|nama ekstrakurikuler|nama kegiatan(?:\s*\/\s*kelas)?|sasaran(?: peserta)?|pembina|penanggung jawab|jumlah minggu efektif|minggu efektif|jadwal(?: kegiatan)?|waktu pelaksanaan|batas tuntas|kkm|kktp|jenis ujian|lingkup materi|jumlah soal|bentuk soal|produk|praktik|fokus pengamatan|fokus supervisi|skala penilaian|periode|dimensi p5|hari\s*\/\s*tanggal(?:\s*\/\s*waktu\s*\/\s*tempat)?|waktu|unit\s*\/\s*(?:ruangan|pengampu)|jenis agenda|kelompok peserta|agenda rapat|pemimpin rapat|peserta rapat|nomor\s*\/\s*periode|ruang lingkup\s*\/\s*lokasi|penilai\s*\/\s*supervisor|penyelenggara|judul (?:video|episode|skenario)|pemeran\s*\/\s*narator|pembicara\s*\/\s*karakter|jumlah pemeran|pesan utama)$/i;
+
+
+const IS_KUNCI_HEADING_RE = /^(?:(?:[A-Z]|[IVX]+)\.\s+|(?:BAGIAN\s+[A-Z]\s*[:\.\-]\s*)?)?(?:LEMBAR\s+)?KUNCI JAWABAN(?:\s*(?:DAN|&)\s*[\w\s]+)?\s*:?$/;
+
+function normalizeLooseTables(rawText) {
+  const lines = String(rawText || '').split('\n');
+  const out = [];
+  let i = 0;
+
+  const parseLoosePipeLine = (line) => {
+    const t = line.trim();
+    if (!t || (t.startsWith('|') && t.endsWith('|'))) return null;
+    const stripped = t.replace(/^[\-\*\u2022]\s+/, '').replace(/^\||\|$/g, '').trim();
+    if (!stripped.includes('|') || /<svg|<\/svg/i.test(stripped)) return null;
+    if (!/\s\|\s/.test(stripped) && !t.startsWith('|') && !t.endsWith('|')) return null;
+    const parts = stripped.split('|').map(s => s.trim());
+    return parts.length >= 2 ? parts : null;
+  };
+
+  while (i < lines.length) {
+    const first = parseLoosePipeLine(lines[i]);
+    if (!first) {
+      out.push(lines[i]);
+      i++;
+      continue;
+    }
+
+    const block = [first];
+    let j = i + 1;
+    while (j < lines.length) {
+      const next = parseLoosePipeLine(lines[j]);
+      if (next && next.length === first.length) {
+        block.push(next);
+        j++;
+      } else {
+        break;
+      }
+    }
+
+    if (block.length >= 2) {
+      const colCount = first.length;
+      const sepRow = `| ${Array(colCount).fill('---').join(' | ')} |`;
+      const isSecondSep = block[1].every(c => /^[\-\:\s]+$/.test(c));
+
+      if (isSecondSep) {
+        block.forEach(cols => out.push(`| ${cols.join(' | ')} |`));
+      } else {
+        const firstJoined = block[0].join(' ');
+        const looksLikeScoreData = colCount === 4 && /(pilihan ganda|menjodohkan|isian|uraian)/i.test(firstJoined) && !/jenis soal/i.test(firstJoined);
+        const looksLikePredikatData = colCount === 2 && /(\d+\s*[-–]\s*\d+|<\s*\d+)/.test(block[0][0]) && !/nilai|rentang|interval/i.test(firstJoined);
+
+        if (looksLikeScoreData) {
+          out.push('| Jenis Soal | Jumlah Soal | Skor per Soal | Skor Maksimal |');
+          out.push(sepRow);
+          block.forEach(cols => out.push(`| ${cols.join(' | ')} |`));
+        } else if (looksLikePredikatData) {
+          out.push('| Rentang Nilai | Predikat |');
+          out.push(sepRow);
+          block.forEach(cols => out.push(`| ${cols.join(' | ')} |`));
+        } else {
+          out.push(`| ${block[0].join(' | ')} |`);
+          out.push(sepRow);
+          block.slice(1).forEach(cols => out.push(`| ${cols.join(' | ')} |`));
+        }
+      }
+      i = j;
+    } else {
+      out.push(lines[i]);
+      i++;
+    }
+  }
+
+  return out.join('\n');
+}
+
+function stripExamMetaPreamble(rawText, isExamDoc) {
+  if (!isExamDoc) return normalizeLooseTables(rawText);
+  const lines = String(rawText || '').split('\n');
+  let startIdx = 0;
+  while (startIdx < lines.length && startIdx < 20) {
+    const trimmed = lines[startIdx].trim();
+    if (!trimmed || /^[\-\*_]{3,}$/.test(trimmed)) {
+      startIdx++;
+      continue;
+    }
+    const plain = trimmed.replace(/^[#>\-\*\s]+/, '').replace(/[\*_]/g, '').trim();
+    const isRedundantTitle = /^(?:asesmen\s+(?:sumatif|formatif|diagnostik)|lembar\s+kerja\s+peserta\s+didik|lkpd\b|penilaian\s+(?:harian|tengah|akhir)|ulangan\s+|soal\s+)/i.test(plain) && plain.length < 110;
+    const isMetaLine = /^(?:(?:[a-z]\.\s+)?(?:identitas(?:\s+\w+)?|informasi umum)\s*:?|(?:nama penyusun|penyusun|nama guru|guru|instansi|satuan pendidikan|sekolah|mata pelajaran|mapel|fase\s*\/\s*kelas|kelas\s*\/\s*fase|kelas|fase|topik|materi(?: pokok| pembelajaran)?|lingkup materi|hari\s*\/\s*tanggal|tanggal|alokasi waktu|waktu|tahun ajaran|tahun pelajaran|semester|kurikulum|jumlah soal|bentuk soal)(?:\s*\/\s*[^:]+)?\s*:)/i.test(plain);
+    if (isRedundantTitle || isMetaLine) {
+      startIdx++;
+      continue;
+    }
+    break;
+  }
+  return normalizeLooseTables(lines.slice(startIdx).join('\n'));
+}
+
 
 
 /* ==========================================================================
@@ -522,38 +666,7 @@ async function api(action, params = {}) {
             displayUsed = 0; 
         }
 
-        const appCatalog = {
-          perencanaan: { 
-            title: 'Perencanaan', 
-            icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>`, 
-            items: ['rpp', 'modul_ajar', 'atp', 'tp', 'kktp', 'lkpd', 'distribusi_tp'] 
-          },
-          program: { 
-            title: 'Program', 
-            icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>`, 
-            items: ['prota', 'promes', 'program_literasi', 'program_ekstrakurikuler', 'program_remedial', 'program_pengayaan', 'kalender_pendidikan'] 
-          },
-          asesmen: { 
-            title: 'Asesmen', 
-            icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>`, 
-            items: ['bank_soal', 'kisi_kisi', 'asesmen_diagnostik', 'asesmen_formatif', 'asesmen_sumatif', 'rubrik_penilaian', 'lembar_observasi', 'jurnal_sikap'] 
-          },
-          administrasi: { 
-            title: 'Administrasi', 
-            icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`, 
-            items: ['buku_tamu', 'buku_agenda', 'daftar_hadir', 'notulen_rapat', 'surat_tugas', 'surat_pemberitahuan', 'tata_tertib'] 
-          },
-          bahan_media: { 
-            title: 'Bahan & Media', 
-            icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`, 
-            items: ['bahan_bacaan', 'skenario_video', 'naskah_podcast', 'slide_presentasi', 'ide_games', 'flashcard', 'poster_edukasi', 'teks_pidato', 'teks_puisi', 'cerita_pendek', 'skenario_roleplay'] 
-          },
-          refleksi: { 
-            title: 'Refleksi & Pengembangan', 
-            icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>`, 
-            items: ['refleksi_pembelajaran', 'jurnal_evaluasi', 'catatan_tindak_lanjut', 'laporan_pengembangan'] 
-          }
-        };
+        const appCatalog = buildAppCatalog();
 
 return {
           user: bootUserData,
@@ -700,15 +813,23 @@ case 'generate':
 
         const levelStr = String(params.level || '');
         const subjectStr = String(params.subject || '');
-        const isLowerGrade = /paud|tk|kelas\s*[12]\b|fase\s*a\b/i.test(levelStr);
+        const isPaudTk = /\b(paud|tk|ra|kb|taman\s*kanak|kelompok\s*bermain)\b/i.test(levelStr);
+        const isLowerGrade = !isPaudTk && /kelas\s*[12]\b|fase\s*a\b/i.test(levelStr);
         const isMidElementary = /kelas\s*[34]\b|fase\s*b\b/i.test(levelStr);
         const isUpperElementary = /kelas\s*[56]\b|fase\s*c\b/i.test(levelStr);
         const isJuniorHigh = /kelas\s*[789]\b|fase\s*d\b|smp|mts/i.test(levelStr);
         const isSeniorHigh = /kelas\s*(10|11|12)\b|fase\s*(e|f)\b|sma|smk|ma/i.test(levelStr);
 
         let levelPedagogyInstruction = "";
-        if (isLowerGrade) {
-          levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN — KELAS RENDAH (PAUD/TK/KELAS 1-2/FASE A):
+        if (isPaudTk) {
+          levelPedagogyInstruction = `KALIBRASI MUTLAK — JENJANG PAUD / TK / RA (USIA 4–6 TAHUN — SANGAT MUDAH):
+- Gunakan bahasa bermain yang ceria, hangat, konkret, dan kalimat super pendek (maksimal 5–8 kata) agar cocok dibacakan lisan oleh guru.
+- DILARANG KERAS membuat materi atau soal yang sulit, agak sulit, abstrak, berhitung di atas angka 10, bacaan panjang, maupun soal HOTS (C4–C6).
+- Fokus HANYA pada pengenalan dasar yang sangat akrab bagi anak usia dini: huruf A–Z, berhitung benda 1–10, warna, bentuk dasar, hewan, buah, anggota tubuh, keluarga, dan pembiasaan baik sehari-hari.
+- Jika terdapat soal pilihan ganda, WAJIB gunakan tepat 3 pilihan jawaban (A., B., C.) yang masing-masing HANYA 1–2 kata sederhana.
+- Khusus mata pelajaran Bahasa Inggris atau bahasa asing, gunakan pertanyaan Bahasa Indonesia super singkat (contoh: "Bahasa Inggrisnya warna merah adalah ...") dengan pilihan 1 kata dasar (Red / Blue / Yellow).`;
+        } else if (isLowerGrade) {
+          levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN — KELAS 1–2 SD/MI (FASE A):
 - Gunakan kalimat sangat pendek, konkret, sederhana, dan akrab dengan pengalaman sehari-hari anak usia 6–8 tahun.
 - Hindari istilah abstrak atau kalimat majemuk yang berbelit.
 - Untuk soal pilihan ganda, WAJIB gunakan tepat 3 pilihan jawaban (A., B., C.) agar tidak membingungkan siswa.
@@ -736,12 +857,11 @@ case 'generate':
         } else {
           levelPedagogyInstruction = `KALIBRASI TINGKAT KESULITAN: Sesuaikan kedalaman bahasa, kosakata, dan tingkat kognitif dengan jenjang "${levelStr || 'Umum'}" secara proporsional.`;
         }
-		
-		
-		const isEnglishElementaryBasic = /inggris|english/i.test(subjectStr) && /paud|tk|kelas\s*[123]\b|fase\s*a\b/i.test(levelStr);
+
+        const isEnglishElementaryBasic = /inggris|english/i.test(subjectStr) && (isPaudTk || /kelas\s*[123]\b|fase\s*a\b/i.test(levelStr));
         if (isEnglishElementaryBasic) {
           levelPedagogyInstruction += `
-ATURAN KHUSUS BAHASA INGGRIS KELAS 1–3 (SANGAT MUDAH):
+ATURAN KHUSUS BAHASA INGGRIS PAUD–KELAS 3 (SANGAT MUDAH):
 - Gunakan kalimat pertanyaan dalam Bahasa Indonesia yang sangat pendek dan sederhana.
 - Fokus HANYA pada materi dasar yang sangat mudah: berhitung angka (one, two, three...), terjemahan 1–2 kata (Inggris ke Indonesia atau sebaliknya), warna, sapaan (Good morning, Thank you), benda di kelas, buah, hewan, atau anggota tubuh.
 - Contoh bentuk soal yang WAJIB diikuti:
@@ -752,53 +872,11 @@ ATURAN KHUSUS BAHASA INGGRIS KELAS 1–3 (SANGAT MUDAH):
 - DILARANG membuat paragraf bacaan panjang, dialog rumit, atau soal tata bahasa (grammar/tenses).`;
         }
 
-        const opsiPG = isLowerGrade ? '(A., B., C.)' : '(A., B., C., D.)';
+        const menuConfig = getMenuConfig(params.type);
+        const opsiPG = (isPaudTk || isLowerGrade) ? '(A., B., C.)' : '(A., B., C., D.)';
+        const formattedDocDate = params.doc_date ? formatIndoDate(params.doc_date) : '';
 
-        // PERBAIKAN: Menambahkan instruksi sistem agar SOAL dan JAWABAN selalu dipisah
-        let extraPrompt = "";
-        if (['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'program_remedial', 'program_pengayaan', 'lkpd'].includes(params.type)) {
-          extraPrompt = `PENTING: JANGAN menulis kop surat, JANGAN menulis ulang judul asesmen/mapel/fase/topik, dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetaknya otomatis. Langsung mulai dari 'PETUNJUK PENGERJAAN:' (maksimal 3 poin singkat) lalu 'BAGIAN A: PILIHAN GANDA'. Pisahkan bagian SOAL dan KUNCI JAWABAN. Tuliskan SELURUH soal terlebih dahulu dari nomor awal sampai akhir, JANGAN menyisipkan kunci jawaban di bawah masing-masing soal. Untuk soal pilihan ganda, tuliskan setiap pilihan jawaban ${opsiPG} pada baris terpisah. Buat bagian baru dengan judul 'KUNCI JAWABAN' di bagian paling bawah dokumen.
-${levelPedagogyInstruction}`;
-          
-if (params.bentuk_soal === 'Campuran') {
-            extraPrompt += "\nWAJIB: Karena bentuk soal adalah CAMPURAN, bagi soal ke dalam 4 bagian secara proporsional sesuai total jumlah soal, yaitu: Bagian A (Pilihan Ganda), Bagian B (Menjodohkan), Bagian C (Isian Singkat), dan Bagian D (Uraian). Khusus Bagian B (Menjodohkan), tuliskan petunjuk persis: 'Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!' (JANGAN pernah menyebut simbol <==> di dalam teks petunjuk). Pada setiap baris soalnya, WAJIB gunakan format: '1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]' dengan urutan jawaban sebelah kanan diacak.";
-          } else if (params.bentuk_soal === 'Menjodohkan') {
-            extraPrompt += "\nWAJIB: Buat seluruh soal dalam bentuk MENJODOHKAN (tarik garis). Tuliskan petunjuk persis: 'Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!' (JANGAN pernah menyebut simbol <==> di dalam teks petunjuk). Setiap baris pasangan WAJIB menggunakan format: '1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]' (contoh: '1. Kaca spion sepeda motor <==> a. cermin datar'). ACAK urutan jawaban di sebelah kanan agar tidak sejajar lurus dengan jawabannya, lalu tuliskan pasangan yang benar di bagian KUNCI JAWABAN di bawah.";
-          
-			
-          } else if (params.bentuk_soal) {
-            extraPrompt += `\nWAJIB: Buat seluruh soal dalam bentuk ${params.bentuk_soal}.`;
-          }
-		  
-		  if (['asesmen_sumatif', 'bank_soal', 'asesmen_formatif'].includes(params.type)) {
-            extraPrompt += `\nWAJIB TAMBAHAN DI BAWAH KUNCI JAWABAN: Tepat di bawah bagian 'KUNCI JAWABAN', buat subjudul 'PEDOMAN PENSKORAN DAN CARA PENILAIAN' yang berisi:
-1. Tabel rincian skor per bagian (Jenis Soal, Jumlah Soal, Skor per Soal, dan Skor Maksimal tiap bagian serta Total Skor Maksimal). Untuk soal Uraian, jelaskan singkat kriteria skornya (misal: benar lengkap = skor penuh, kurang lengkap = setengah skor, salah/kosong = 0).
-2. Rumus jelas cara menghitung nilai akhir siswa: Nilai Akhir = (Total Skor Diperoleh ÷ Total Skor Maksimal) × 100.
-3. Satu contoh perhitungan singkat (misal: jika siswa mendapat skor sekian, maka nilainya sekian) agar guru langsung paham.
-4. Tabel singkat Kategori/Predikat Nilai (misal: 90–100 Sangat Baik, 75–89 Baik, 60–74 Cukup, <60 Perlu Bimbingan).`;
-          }
-		  
-		  
-		  
-       } else if (levelPedagogyInstruction) {
-          extraPrompt = levelPedagogyInstruction;
-          if (['rpp', 'modul_ajar'].includes(params.type)) {
-            extraPrompt += `\nPENTING UNTUK BAGIAN SOAL DI RPP/MODUL AJAR: Jika menyertakan soal latihan/evaluasi, JANGAN menuliskan 'Kunci Jawaban' di bawah masing-masing butir soal. Kumpulkan seluruh kunci jawaban dalam satu bagian terpisah berjudul 'KUNCI JAWABAN' di paling bawah. Untuk tabel angka/nilai tempat, gunakan tabel Markdown biasa, bukan <svg>.`;
-          }
-        }
-
-       const formattedDocDate = params.doc_date ? formatIndoDate(params.doc_date) : '';
-        const detailTambahan = [
-          params.jumlah_soal ? `Jumlah Soal: ${params.jumlah_soal} butir` : '',
-          params.bentuk_soal ? `Bentuk Soal: ${params.bentuk_soal}` : '',
-          params.duration ? `Alokasi Waktu: ${params.duration}` : '',
-          formattedDocDate ? `Hari / Tanggal: ${formattedDocDate}` : '',
-          params.curriculum ? `Kurikulum: ${params.curriculum}` : '',
-          params.year ? `Tahun Ajaran: ${params.year}` : '',
-          params.semester ? `Semester: ${params.semester}` : ''
-        ].filter(Boolean).join('\n');
-
-       const isVisualHeavySubject = /\b(matematika|ipas|ipa|fisika|kimia|biologi|geografi|informatika|tik|denah|peta|grafik|pecahan|bangun datar|bangun ruang|rangkaian listrik|ekosistem|tata surya)\b/i.test(
+        const isVisualHeavySubject = menuConfig.allowSvg && /\b(matematika|ipas|ipa|fisika|kimia|biologi|geografi|informatika|tik|denah|peta|grafik|pecahan|bangun datar|bangun ruang|rangkaian listrik|ekosistem|tata surya)\b/i.test(
           `${subjectStr} ${params.topic || ''}`
         );
 
@@ -812,36 +890,20 @@ if (params.bentuk_soal === 'Campuran') {
   4. TIPOGRAFI PRESISI: Gunakan font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#0f172a" text-anchor="middle". Beri jarak yang cukup antara angka ukuran dan sisi bangun agar tidak pernah menumpuk.
   5. TANDA GEOMETRI: Jika menggambar bangun sama kaki/sama sisi/siku-siku, tambahkan tanda garis sama panjang kecil atau kotak sudut siku-siku yang presisi.
   6. KHUSUS PECAHAN / BAGIAN DIARSIR: Gambar setiap potongan sebagai elemen <path> atau <rect> TERPISAH. Isi bagian diarsir dengan #38bdf8 atau #60a5fa dan bagian kosong dengan #ffffff, bergaris tepi stroke="#0f172a" stroke-width="1.8", agar jumlah potongan 100% akurat.
-  7. AKURASI & LARANGAN TABEL DI SVG: Semua angka di dalam SVG WAJIB 100% sama dengan teks soal. DILARANG menggambar tabel data/nilai tempat atau kalimat panjang di dalam <svg> (gunakan tabel Markdown biasa).
+  7. AKURASI & LARANGAN TABEL: Semua angka di dalam SVG WAJIB 100% sama dengan teks soal. DILARANG menggambar tabel data di dalam <svg>, dan DILARANG menaruh kode <svg> di dalam sel tabel Markdown (|...|); letakkan selalu pada baris sendiri di luar tabel.
 - JANGAN membungkus <svg> dengan tanda backtick (\`\`\`). Gunakan notasi pangkat biasa seperti cm^2, cm^3, atau simbol standar (×, ÷, √).`
-          : `ATURAN VISUAL (NON-EKSAKTA):
-- DILARANG menyisipkan kode <svg> maupun URL gambar eksternal untuk mata pelajaran ini karena benda nyata (seperti alat olahraga, hewan, tumbuhan, buah, atau manusia) sulit digambar rapi dengan kode vektor sederhana.
-- Buat seluruh soal berbasis teks yang jelas, konkret, dan deskriptif tanpa perlu merujuk pada gambar.`;
-		
+          : `ATURAN VISUAL:
+- DILARANG menyisipkan kode <svg> maupun URL gambar eksternal pada dokumen ini.
+- Sajikan seluruh isi berbasis teks dan tabel Markdown yang bersih, rapi, dan siap cetak.`;
 
-      const isAdminDoc = ['buku_tamu', 'buku_agenda', 'daftar_hadir', 'notulen_rapat', 'surat_tugas', 'surat_pemberitahuan', 'tata_tertib'].includes(params.type);
-
-        const promptText = isAdminDoc
-          ? `Anda adalah staf tata usaha dan administrasi pendidikan profesional di Indonesia. Buat draf resmi ${params.type.replace(/_/g, ' ')}.
-Perihal / Nama Kegiatan: ${params.topic || '-'}
-Pihak / Unit / Sasaran: ${params.subject || '-'}
-Waktu / Tempat / Periode: ${params.duration || '-'}
-Nomor Surat / Tahun: ${params.year || '-'}
-Rincian Data / Konteks: ${params.reference || '-'}
-Catatan Khusus: ${params.instructions || '-'}
-PENTING: JANGAN menulis ulang kop surat karena sistem sudah mencetak kop surat resmi instansi secara otomatis. Gunakan tata naskah dinas Indonesia yang baku, sopan, rapi, dan siap cetak. Untuk dokumen berbentuk formulir/daftar (Buku Tamu, Buku Agenda, Daftar Hadir), sajikan dalam bentuk tabel Markdown yang rapi dengan baris kosong siap diisi. JANGAN menyisipkan gambar atau kode <svg>. Berikan hasil langsung berupa isi dokumen tanpa basa-basi atau kalimat pembuka/penutup.`
-          : `Anda adalah asisten AI profesional untuk guru di Indonesia. Buat draf ${params.type.replace(/_/g, ' ')}.
-Nama Penyusun / Guru: ${state.user?.name || '-'}
-Instansi / Sekolah: ${state.user?.school || '-'}
-Mata Pelajaran: ${params.subject || '-'}
-Fase/Kelas: ${params.level || '-'}
-Topik: ${params.topic || '-'}
-${detailTambahan ? detailTambahan + '\n' : ''}Konteks/Referensi: ${params.reference || '-'}
-Instruksi Khusus: ${params.instructions || '-'}
-WAJIB: Jika dokumen memiliki bagian Informasi Umum / Identitas, isi 'Nama Penyusun' persis dengan "${state.user?.name || '-'}" dan 'Instansi' persis dengan "${state.user?.school || '-'}" (DILARANG menulis "Asisten AI").
-${svgInstruction}
-${extraPrompt}
-Berikan hasil langsung berupa isi dokumen yang terstruktur, rapi, dan siap digunakan tanpa basa-basi atau kalimat pembuka/penutup.`;
+        const promptText = buildMenuPrompt({
+          params,
+          user: state.user,
+          levelPedagogyInstruction,
+          opsiPG,
+          formattedDocDate,
+          svgInstruction
+        });
 
         let fullText = "";
 
@@ -996,6 +1058,10 @@ case 'updateProfile':
           region: params.region,
           address: params.address,
           phone: params.phone,
+          city: params.city || '',
+          nip: params.nip || '',
+          principalName: params.principalName || '',
+          principalNip: params.principalNip || '',
           logoLeft: params.logoLeft || '',
           logoRight: params.logoRight || ''
         });
@@ -1489,12 +1555,13 @@ function pageHead(heading, description) {
 function renderDashboard() {
   setRoute('dashboard', 'Dashboard');
   const documents = state.documents.filter(doc => !doc.deleted);
-  const tokenBalance = state.user.tokenBalance || 0; 
+  const tokenBalance = state.user.tokenBalance || 0;
+  const aiLabel = state.user.role === 'admin' ? 'Provider AI aktif' : 'Mesin AI aktif';
 
   const stats = [
     ['Sisa Saldo Token', tokenBalance.toLocaleString('id-ID')],
     ['Dokumen tersimpan', documents.length],
-    ['Provider AI aktif', state.providers.length],
+    [aiLabel, state.providers.length],
     ['Percobaan generate hari ini', `${state.usage.used} / ${state.usage.limit}`]
   ];
   
@@ -1694,12 +1761,20 @@ function renderCategory(key) {
     ${pageHead(category.title, 'Pilih jenis dokumen yang ingin disusun.')}
     <div class="toolbar mb-20"><input id="type-search" aria-label="Cari jenis dokumen" placeholder="Cari jenis dokumen..."></div>
     <div class="grid" id="type-grid">
-      ${category.items.map(type => `
-        <button type="button" class="card tile" data-action="generator" data-type="${type}" data-search="${escapeHTML(title(type).toLowerCase())}">
-          <span class="tile-icon">✦</span><h2>${escapeHTML(title(type))}</h2>
-          <p>Susun draf ${escapeHTML(title(type).toLowerCase())} berdasarkan materi dan konteks sekolah Anda.</p>
+      ${category.items.map(type => {
+        const cost = getMenuTokenCost(type);
+        const desc = getMenuDescription(type);
+        return `
+        <button type="button" class="card tile" data-action="generator" data-type="${type}" data-search="${escapeHTML(`${title(type)} ${desc}`.toLowerCase())}">
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:4px;">
+            <span class="tile-icon" style="margin-bottom:0;">✦</span>
+            <span class="badge" style="font-size:11px; font-weight:700;">${cost.toLocaleString('id-ID')} Token</span>
+          </div>
+          <h2>${escapeHTML(title(type))}</h2>
+          <p>${escapeHTML(desc)}</p>
           <span class="tile-link">Buat sekarang →</span>
-        </button>`).join('')}
+        </button>`;
+      }).join('')}
     </div>`;
 }
 
@@ -1709,29 +1784,7 @@ function renderCategory(key) {
  *            menyusun instruksi otomatis, dan mengirim permintaan ke Gemini.
  * ========================================================================== */
 function getReferenceExample(type) {
-  const examples = {
-    "rpp": ["TP: Peserta didik mampu membandingkan dua pecahan dengan penyebut berbeda menggunakan gambar.", "Kondisi awal: Sebagian masih kesulitan membandingkan nilai pecahan.", "CP / sumber: [Tempelkan kutipan CP resmi]"],
-    "modul_ajar": ["TP: Peserta didik mampu menjelaskan perubahan wujud benda.", "Data anonim: Dari 30 peserta didik, 10 masih memerlukan contoh konkret.", "Konteks: Pengamatan es yang mencair."],
-    "atp": ["CP resmi: [Tempelkan kutipan CP sesuai mata pelajaran]", "Urutan TP awal:\n1. Mengenali pembilang\n2. Membandingkan pecahan penyebut sama", "Kemampuan awal: Peserta didik memahami pembagian benda."],
-    "tp": ["CP resmi: [Tempelkan kutipan CP]", "Fokus materi: Pecahan sederhana.", "Kemampuan yang dituju: Membandingkan dua pecahan."],
-    "bank_soal": ["Indikator Soal:\n1. Peserta didik dapat menghitung luas segitiga (HOTS C4).\n2. Peserta didik dapat menentukan keliling persegi panjang (C3).", "Konteks Bacaan: [Tempelkan teks bacaan singkat jika ada]", "Kondisi: Hindari soal yang terlalu teoritis, fokus pada soal cerita kontekstual."],
-    "kisi_kisi": ["Tujuan Pembelajaran: Menganalisis sistem pencernaan manusia.", "Materi Pokok: Organ pencernaan dan fungsinya.", "Sebaran Kognitif: 30% C3 (Penerapan), 50% C4 (Analisis), 20% C5 (Evaluasi)."],
-    "asesmen_diagnostik": ["Tujuan asesmen: Mengetahui pemahaman dasar siswa tentang operasi hitung campuran sebelum masuk materi Aljabar.", "Materi prasyarat: Penjumlahan, pengurangan, perkalian, dan pembagian bilangan bulat.", "Konteks siswa: Latar belakang siswa beragam, butuh instrumen yang tidak mengintimidasi."],
-    "asesmen_formatif": ["TP yang dinilai: Menyajikan hasil observasi lingkungan sekitar.", "Bukti yang diharapkan: Jurnal singkat atau infografis sederhana.", "Catatan: Fokus pada instrumen untuk memberikan umpan balik (feedback), bukan sekadar nilai angka."],
-    "asesmen_sumatif": ["Lingkup Materi: Bab 1 hingga Bab 3 (Tata Surya, Bumi, Gerhana).", "Kriteria Ketercapaian: Siswa mampu membedakan gerhana bulan dan matahari dengan minimal skor 75.", "Catatan: Sertakan kunci jawaban dan pedoman penskoran di akhir dokumen."],
-    "prota": ["Mata pelajaran: Matematika\nKelas / fase: IV / B", "Lingkup materi: Bilangan, pengukuran, dan geometri.", "Kalender pendidikan: [Tempelkan data minggu efektif]"],
-    "promes": ["Semester: Ganjil", "Materi / TP:\n1. Bilangan: [Alokasi waktu]\n2. Pecahan: [Alokasi waktu]", "Kegiatan sekolah: Jeda tengah semester di minggu ke-8."],
-    "surat_tugas": ["Dasar Surat: Undangan Dinas Pendidikan No. 420/112/2026.", "Daftar Pegawai/Guru:\n1. Nama Lengkap, NIP/NIY, Jabatan\n2. Nama Lengkap, NIP/NIY, Jabatan", "Keterangan: Wajib melaporkan hasil kegiatan secara tertulis kepada Kepala Sekolah."],
-    "surat_pemberitahuan": ["Isi Pokok: Menginformasikan jadwal pengambilan rapor Semester Ganjil dan libur akhir semester.", "Persyaratan: Orang tua/wali hadir tepat waktu membawa buku penghubung.", "Kontak Narahubung: Wali Kelas masing-masing."],
-    "notulen_rapat": ["Susunan Acara: Pembukaan, Sambutan Kepala Sekolah, Pembahasan Utama, Tanya Jawab, Penutup.", "Poin Diskusi:\n1. Persiapan jadwal ujian\n2. Pembagian panitia dan pengawas", "Keputusan Final: Ujian dimulai tanggal 7 Desember 2026."],
-    "daftar_hadir": ["Kolom yang dibutuhkan: No, Nama Lengkap, Jabatan/Kelas, Instansi/Keterangan, Tanda Tangan.", "Jumlah baris kosong: 20 baris siap cetak (atau tempelkan daftar nama peserta di sini)."],
-    "buku_tamu": ["Kolom tabel: No, Hari/Tanggal, Nama Tamu, Jabatan/Instansi, Keperluan, Kesan/Pesan, Paraf.", "Jumlah baris kosong: 15 baris siap cetak."],
-    "buku_agenda": ["Jenis Agenda: Agenda Mengajar Harian / Agenda Surat Masuk & Keluar.", "Kolom tabel: No, Hari/Tanggal, Jam/Nomor, Uraian Kegiatan/Materi, Hadir/Tujuan, Keterangan."],
-    "tata_tertib": ["Ruang Lingkup: Kehadiran, seragam, kerapian, sopan santun, penggunaan gawai, dan kebersihan kelas.", "Ketentuan: Cantumkan bagian Hak, Kewajiban, Larangan, dan Tahapan Pembinaan/Sanksi."]
-  };
-  const fallback = ['Rujukan/Konteks:', 'Silakan tempelkan referensi materi, indikator, atau data pendukung lainnya yang relevan dengan dokumen ini.', 'Contoh: [Kutipan materi / TP / Catatan khusus / Kondisi kelas]'];
-  const parts = Object.prototype.hasOwnProperty.call(examples, type) ? examples[type] : fallback;
-  return [`Contoh isian untuk ${title(type)}:`, ...parts, 'Contoh ini hanya ilustrasi. Ganti dengan konteks Anda; jangan masukkan identitas pribadi yang sensitif.'].join('\n\n');
+  return getMenuReferenceExample(type);
 }
 
 function getFormConfig(type, providers) {
@@ -1747,398 +1800,15 @@ function getFormConfig(type, providers) {
       </select>
     </label>
     <div id="custom-level-container" style="display: none;">
-      ${field('level_custom', 'Ketikkan jenjang/kelas spesifik *', '', {max: 100, placeholder: 'Contoh: Semester 1 / Umum'})}
+      ${field('level_custom', 'Ketikkan jenjang/kelas spesifik *', '', { max: 100, placeholder: 'Contoh: Semester 1 / Umum' })}
     </div>
   `;
 
-  let grid = '';
-  let textareas = '';
-
-  switch (type) {
-    /* ==================== 1. PERENCANAAN ==================== */
-    case 'rpp':
-    case 'modul_ajar':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Matematika / IPAS'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Materi / Topik Pembelajaran *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 2 - Pecahan Senilai'})}
-        ${field('duration', 'Alokasi Waktu (JP / Menit)', '', {max: 100, placeholder: 'Contoh: 2 x 35 Menit (1 Pertemuan)'})}
-        ${field('curriculum', 'Kurikulum / Model Belajar', '', {max: 150, placeholder: 'Contoh: Kurikulum Merdeka · PBL'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Tujuan Pembelajaran (TP) / CP / Rujukan Materi', getReferenceExample(type))}
-        ${textarea('instructions', 'Kebutuhan Khusus (Diferensiasi, Media, Asesmen)', 'Contoh: Sertakan ice breaking, LKPD singkat, dan rubrik penilaian formatif.')}
-      `;
-      break;
-
-    case 'atp':
-    case 'tp':
-    case 'distribusi_tp':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Elemen / Lingkup Materi *', '', {required: true, max: 200, placeholder: 'Contoh: Membaca dan Memirsa / Bab 1–4'})}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-        ${selectField('semester', 'Semester', ['Ganjil', 'Genap', 'Setahun (Ganjil & Genap)'])}
-        ${field('duration', 'Total Alokasi JP', '', {max: 80, placeholder: 'Contoh: 72 JP / Semester'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Kutipan Capaian Pembelajaran (CP) / Daftar Bab', getReferenceExample(type))}
-        ${textarea('instructions', 'Format & Urutan Khusus', 'Contoh: Urutkan dari konkret ke abstrak dalam bentuk tabel lengkap dengan perkiraan JP.')}
-      `;
-      break;
-
-    case 'kktp':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: IPAS'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Tujuan Pembelajaran / Materi *', '', {required: true, max: 200, placeholder: 'Contoh: Perubahan Wujud Benda'})}
-        ${selectField('bentuk_soal', 'Pendekatan KKTP', ['Interval Nilai (0-100)', 'Rubrik Deskriptif (4 Level)', 'Deskripsi Kriteria (Ceklis)'])}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Daftar TP & Indikator Ketercapaian', getReferenceExample(type))}
-        ${textarea('instructions', 'Catatan Tindak Lanjut', 'Contoh: Sertakan kriteria batas tuntas, rencana remedial, dan pengayaan.')}
-      `;
-      break;
-
-    case 'lkpd':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: IPA / Matematika'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Judul / Materi LKPD *', '', {required: true, max: 200, placeholder: 'Contoh: Praktikum Rangkaian Listrik Seri & Paralel'})}
-        ${selectField('bentuk_soal', 'Bentuk Aktivitas', ['Individu', 'Kelompok / Diskusi', 'Eksperimen / Praktikum', 'Latihan Terbimbing'])}
-        ${field('duration', 'Alokasi Waktu Pengerjaan', '', {max: 80, placeholder: 'Contoh: 35 Menit'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Tujuan & Ringkasan Materi / Alat Bahan', getReferenceExample(type))}
-        ${textarea('instructions', 'Instruksi Khusus', 'Contoh: Sertakan langkah kerja bernomor, tabel pengamatan, dan 5 pertanyaan refleksi.')}
-      `;
-      break;
-
-    /* ==================== 2. PROGRAM ==================== */
-    case 'prota':
-    case 'promes':
-    case 'kalender_pendidikan':
-      grid = `
-        ${field('subject', type === 'kalender_pendidikan' ? 'Satuan Pendidikan / Jenjang *' : 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: type === 'kalender_pendidikan' ? 'Contoh: SD/MI Negeri' : 'Contoh: Matematika'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Judul Program / Lingkup Materi *', '', {required: true, max: 200, placeholder: 'Contoh: Program Semester Ganjil 2026/2027'})}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-        ${selectField('semester', 'Semester', ['Ganjil', 'Genap', 'Setahun Penuh'])}
-        ${field('duration', 'Jumlah Minggu Efektif', '', {max: 80, placeholder: 'Contoh: 18 Minggu Efektif'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Daftar Bab / TP / Data Kalender Dinas', getReferenceExample(type))}
-        ${textarea('instructions', 'Jadwal Libur / Ujian (STS, SAS)', 'Contoh: Tandai STS di minggu ke-9 dan SAS di minggu ke-17 dalam tabel.')}
-      `;
-      break;
-
-    case 'program_literasi':
-    case 'program_ekstrakurikuler':
-      grid = `
-        <input type="hidden" name="level" value="Program Sekolah">
-        ${field('topic', type === 'program_literasi' ? 'Nama Program Literasi *' : 'Nama Ekstrakurikuler *', '', {required: true, max: 200, placeholder: type === 'program_literasi' ? 'Contoh: Gerakan 15 Menit Membaca & Pojok Baca' : 'Contoh: Pramuka / Drumband / Kaligrafi'})}
-        ${field('subject', 'Sasaran Peserta / Pembina *', '', {required: true, max: 150, placeholder: 'Contoh: Siswa Kelas 1–6 / Pembina Ekskul'})}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-        ${selectField('semester', 'Semester', ['Ganjil', 'Genap', 'Setahun Penuh'])}
-        ${field('duration', 'Jadwal & Frekuensi Kegiatan', '', {max: 120, placeholder: 'Contoh: Setiap Sabtu · 14.00–16.00 WIB'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Tujuan, Target Prestasi / Materi Pembinaan', getReferenceExample(type))}
-        ${textarea('instructions', 'Format Dokumen', 'Contoh: Sertakan latar belakang, jadwal pertemuan mingguan dalam tabel, dan instrumen evaluasi.')}
-      `;
-      break;
-
-    case 'program_remedial':
-    case 'program_pengayaan':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Matematika'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Materi / TP yang Ditindaklanjuti *', '', {required: true, max: 200, placeholder: 'Contoh: Operasi Hitung Pecahan'})}
-        ${field('jumlah_soal', 'Jumlah Soal Latihan', '', {type: 'number', max: 50, placeholder: 'Contoh: 5'})}
-        ${field('duration', 'Waktu Pelaksanaan', '', {max: 100, placeholder: 'Contoh: 1 x 35 Menit'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Indikator Belum Tuntas / Target Eksplorasi', getReferenceExample(type))}
-        ${textarea('instructions', 'Bentuk Perlakuan & Catatan Khusus', type === 'program_remedial' ? 'Contoh: Sertakan bimbingan ulang singkat dan soal latihan bertahap dari mudah ke sedang.' : 'Contoh: Berikan soal tantangan studi kasus/proyek mini untuk siswa tuntas cepat.')}
-      `;
-      break;
-
-    /* ==================== 3. ASESMEN ==================== */
-   case 'bank_soal':
-    case 'asesmen_sumatif':
-    case 'asesmen_formatif':
-    case 'asesmen_diagnostik':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / PAI'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Materi / Bab / Lingkup Ujian *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 1 - Sapaan / Sumatif Tengah Semester'})}
-        ${field('jumlah_soal', 'Jumlah Soal', '', {type: 'number', max: 100, placeholder: 'Contoh: 10'})}
-        ${selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
-        ${field('duration', 'Alokasi Waktu Ujian', '', {max: 60, placeholder: 'Contoh: 60 Menit'})}
-        ${field('doc_date', 'Hari / Tanggal Ujian (opsional)', '', {type: 'date'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan / Ayat', getReferenceExample(type))}
-        ${textarea('instructions', 'Tingkat Kesulitan / Instruksi Khusus', 'Contoh: Buat soal kontekstual, sertakan kunci jawaban dan pedoman penskoran di akhir.')}
-      `;
-      break;
-
-    case 'kisi_kisi':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: IPAS'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Lingkup Materi / Jenis Ujian *', '', {required: true, max: 200, placeholder: 'Contoh: Kisi-Kisi SAS Ganjil Bab 1–4'})}
-        ${field('jumlah_soal', 'Total Nomor Soal', '', {type: 'number', max: 100, placeholder: 'Contoh: 25'})}
-        ${selectField('bentuk_soal', 'Bentuk Soal', ['Pilihan Ganda', 'Uraian', 'Isian Singkat', 'Menjodohkan', 'Campuran'])}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Daftar TP / CP & Materi Pokok', getReferenceExample(type))}
-        ${textarea('instructions', 'Proporsi Level Kognitif (L1/L2/L3)', 'Contoh: 30% L1 (C1-C2), 50% L2 (C3), 20% L3 (C4-C5) dalam tabel kisi-kisi resmi.')}
-      `;
-      break;
-
-    case 'rubrik_penilaian':
-    case 'lembar_observasi':
-    case 'jurnal_sikap':
-      grid = `
-        ${field('subject', 'Mata Pelajaran / Dimensi P5 *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / Gotong Royong & Mandiri'})}
-        ${levelSelectBlock()}
-        ${field('topic', type === 'rubrik_penilaian' ? 'Produk / Praktik yang Dinilai *' : 'Fokus Pengamatan / Sikap *', '', {required: true, max: 200, placeholder: type === 'rubrik_penilaian' ? 'Contoh: Presentasi Kelompok / Poster Edukasi' : 'Contoh: Kerja Sama & Keaktifan Diskusi Kelas'})}
-        ${selectField('bentuk_soal', 'Skala Penilaian', ['Skala 1–4 (BB, MB, BSH, SB)', 'Skala 1–4 (Kurang–Sangat Baik)', 'Ceklis (Ya / Tidak)', 'Catatan Anekdotal'])}
-        ${field('duration', 'Periode / Tanggal', '', {max: 100, placeholder: 'Contoh: Semester Ganjil 2026/2027'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Aspek / Indikator yang Diamati', getReferenceExample(type))}
-        ${textarea('instructions', 'Format Tabel & Rumus Nilai', 'Contoh: Sajikan dalam tabel siap cetak lengkap dengan rumus konversi nilai akhir.')}
-      `;
-      break;
-
-    /* ==================== 4. ADMINISTRASI ==================== */
-    case 'surat_tugas':
-      grid = `
-        <input type="hidden" name="level" value="Administrasi Sekolah">
-        ${field('topic', 'Tujuan / Nama Penugasan *', '', {required: true, max: 200, placeholder: 'Contoh: Mengikuti Pelatihan Kurikulum Merdeka'})}
-        ${field('subject', 'Nama & Jabatan yang Ditugaskan *', '', {required: true, max: 180, placeholder: 'Contoh: Ahmad Fauzi, S.Pd. (Guru Kelas 5)'})}
-        ${field('year', 'Nomor Surat (opsional)', '', {max: 60, placeholder: 'Contoh: 421/015/SD/XI/2026'})}
-        ${field('duration', 'Hari, Tanggal & Tempat Pelaksanaan', '', {max: 180, placeholder: 'Contoh: Senin, 2 Des 2026 di Aula Dinas Pendidikan'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Dasar Surat & Daftar Peserta Tugas (jika lebih dari satu)', getReferenceExample(type))}
-        ${textarea('instructions', 'Catatan Tambahan / Tembusan', 'Contoh: Sertakan bagian Menimbang, Mengingat, dan tembusan kepada pengawas sekolah.')}
-      `;
-      break;
-
-    case 'surat_pemberitahuan':
-      grid = `
-        <input type="hidden" name="level" value="Administrasi Sekolah">
-        ${field('topic', 'Perihal / Hal Surat *', '', {required: true, max: 200, placeholder: 'Contoh: Pemberitahuan Pengambilan Rapor Semester Ganjil'})}
-        ${field('subject', 'Tujuan Surat (Kepada Yth.) *', '', {required: true, max: 180, placeholder: 'Contoh: Bapak/Ibu Wali Murid Kelas 1–6'})}
-        ${field('year', 'Nomor Surat (opsional)', '', {max: 60, placeholder: 'Contoh: 421/022/SD/XII/2026'})}
-        ${field('duration', 'Hari, Tanggal, Waktu & Tempat', '', {max: 180, placeholder: 'Contoh: Sabtu, 19 Des 2026 · 08.00 WIB di Ruang Kelas'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Isi Pokok Pemberitahuan / Rincian Informasi', getReferenceExample(type))}
-        ${textarea('instructions', 'Catatan Tambahan / Format Khusus', 'Contoh: Gunakan bahasa santun dan sertakan potongan lembar konfirmasi kehadiran di bawah surat.')}
-      `;
-      break;
-
-    case 'notulen_rapat':
-      grid = `
-        <input type="hidden" name="level" value="Administrasi Sekolah">
-        ${field('topic', 'Agenda / Judul Rapat *', '', {required: true, max: 200, placeholder: 'Contoh: Rapat Persiapan Asesmen Sumatif Akhir Semester'})}
-        ${field('subject', 'Pemimpin & Peserta Rapat *', '', {required: true, max: 180, placeholder: 'Contoh: Kepala Sekolah dan Dewan Guru'})}
-        ${field('duration', 'Hari, Tanggal, Waktu & Tempat', '', {max: 180, placeholder: 'Contoh: Rabu, 25 Nov 2026 · 10.00 WIB di Ruang Guru'})}
-        ${field('year', 'Nomor / Periode Rapat (opsional)', '', {max: 60, placeholder: 'Contoh: Rapat Rutin Bulan November 2026'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Poin Pembahasan, Tanya Jawab & Keputusan Rapat', getReferenceExample(type))}
-        ${textarea('instructions', 'Format Tambahan', 'Contoh: Sajikan kesimpulan dalam tabel rencana tindak lanjut lengkap dengan penanggung jawab.')}
-      `;
-      break;
-
-    case 'daftar_hadir':
-      grid = `
-        <input type="hidden" name="level" value="Administrasi Sekolah">
-        ${field('topic', 'Nama Kegiatan / Kelas *', '', {required: true, max: 200, placeholder: 'Contoh: Daftar Hadir Rapat Wali Murid / Siswa Kelas 5A'})}
-        ${field('subject', 'Kelompok Peserta *', '', {required: true, max: 150, placeholder: 'Contoh: Wali Murid / Dewan Guru / Peserta Didik'})}
-        ${field('duration', 'Hari, Tanggal / Bulan', '', {max: 150, placeholder: 'Contoh: Bulan Desember 2026'})}
-        ${field('year', 'Tahun Ajaran / Tahun', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Daftar Nama Peserta (opsional, 1 nama per baris)', getReferenceExample(type))}
-        ${textarea('instructions', 'Kolom Tabel & Jumlah Baris', 'Contoh: Buat tabel siap cetak berisi 20 baris dengan kolom No, Nama, Jabatan/Kelas, dan Tanda Tangan.')}
-      `;
-      break;
-
-    case 'buku_tamu':
-      grid = `
-        <input type="hidden" name="level" value="Administrasi Sekolah">
-        ${field('topic', 'Judul / Peruntukan Buku Tamu *', '', {required: true, max: 200, placeholder: 'Contoh: Buku Tamu Kunjungan Sekolah & Supervisi'})}
-        ${field('subject', 'Unit / Ruangan *', '', {required: true, max: 150, placeholder: 'Contoh: Kantor Kepala Sekolah / Tata Usaha'})}
-        ${field('year', 'Tahun Ajaran / Tahun', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-        ${field('duration', 'Periode Pencatatan', '', {max: 120, placeholder: 'Contoh: Semester Ganjil 2026/2027'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Kolom Khusus yang Diinginkan (opsional)', getReferenceExample(type))}
-        ${textarea('instructions', 'Format Cetak', 'Contoh: Buat tabel rapi siap cetak dengan 15 baris kosong.')}
-      `;
-      break;
-
-    case 'buku_agenda':
-      grid = `
-        <input type="hidden" name="level" value="Administrasi Sekolah">
-        ${field('topic', 'Jenis Buku Agenda *', '', {required: true, max: 200, placeholder: 'Contoh: Buku Agenda Mengajar Harian / Surat Masuk & Keluar'})}
-        ${field('subject', 'Unit / Kelas / Pengampu *', '', {required: true, max: 150, placeholder: 'Contoh: Guru Kelas 4 / Tata Usaha'})}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-        ${field('duration', 'Bulan / Semester', '', {max: 120, placeholder: 'Contoh: Semester Ganjil · November 2026'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Rincian Kolom atau Contoh Isian (opsional)', getReferenceExample(type))}
-        ${textarea('instructions', 'Format Tabel', 'Contoh: Buat format tabel siap cetak lengkap dengan kolom Paraf dan Keterangan.')}
-      `;
-      break;
-
-    case 'tata_tertib':
-      grid = `
-        <input type="hidden" name="level" value="Administrasi Sekolah">
-        ${field('topic', 'Judul Tata Tertib *', '', {required: true, max: 200, placeholder: 'Contoh: Tata Tertib Peserta Didik & Lingkungan Sekolah'})}
-        ${field('subject', 'Berlaku Untuk (Sasaran) *', '', {required: true, max: 150, placeholder: 'Contoh: Seluruh Siswa / Pengunjung Perpustakaan'})}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-        ${field('duration', 'Ruang Lingkup / Lokasi', '', {max: 150, placeholder: 'Contoh: Lingkungan Sekolah / Ruang Kelas / Laboratorium'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Poin Aturan Utama (Hak, Kewajiban, Larangan, Sanksi)', getReferenceExample(type))}
-        ${textarea('instructions', 'Gaya Bahasa & Format', 'Contoh: Gunakan pendekatan disiplin positif yang tegas namun mendidik, susun per pasal/bab.')}
-      `;
-      break;
-
-    /* ==================== 5. BAHAN & MEDIA ==================== */
-    case 'bahan_bacaan':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / IPAS'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Judul / Bab Materi *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 2 - Siklus Air di Bumi'})}
-        ${selectField('bentuk_soal', 'Gaya Penulisan', ['Informatif & Ringkas', 'Bercerita (Storytelling)', 'Tanya-Jawab Populer', 'Ringkasan Poin Bab'])}
-        ${field('duration', 'Target Panjang Bacaan', '', {max: 80, placeholder: 'Contoh: 2 Halaman / 500 Kata'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Poin Materi Pokok / Sumber Buku', getReferenceExample(type))}
-        ${textarea('instructions', 'Elemen Tambahan', 'Contoh: Sertakan glosarium kata sulit dan 3 pertanyaan pemahaman di akhir bacaan.')}
-      `;
-      break;
-
-    case 'slide_presentasi':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: IPAS / Sejarah'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Topik Presentasi *', '', {required: true, max: 200, placeholder: 'Contoh: Tata Surya dan Planet'})}
-        ${field('jumlah_soal', 'Jumlah Slide', '', {type: 'number', max: 30, placeholder: 'Contoh: 8'})}
-        ${selectField('bentuk_soal', 'Gaya Slide', ['Ringkas & Visual', 'Interaktif + Kuis', 'Formal / Akademik'])}
-      `;
-      textareas = `
-        ${textarea('reference', 'Materi Inti yang Harus Masuk', getReferenceExample(type))}
-        ${textarea('instructions', 'Arahan Tata Letak', 'Contoh: Maksimal 4 poin singkat per slide dan sertakan saran visual untuk setiap slide.')}
-      `;
-      break;
-
-    case 'skenario_video':
-    case 'naskah_podcast':
-    case 'skenario_roleplay':
-      grid = `
-        ${field('subject', 'Mata Pelajaran / Tema *', '', {required: true, max: 150, placeholder: 'Contoh: Pendidikan Pancasila / Bahasa Inggris'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Judul Konten / Cerita *', '', {required: true, max: 200, placeholder: 'Contoh: Cara Bijak Menggunakan Media Sosial'})}
-        ${field('duration', 'Target Durasi', '', {max: 80, placeholder: 'Contoh: 3 Menit / 1 Menit (Reels/TikTok)'})}
-        ${field('year', 'Jumlah Pemeran / Pembicara', '', {max: 60, placeholder: 'Contoh: 2 Orang (Host & Narasumber)'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Alur Utama / Pesan yang Disampaikan', getReferenceExample(type))}
-        ${textarea('instructions', 'Format Naskah', type === 'skenario_video' ? 'Contoh: Sajikan dalam tabel 2 kolom (Visual & Audio/Narasi) per adegan.' : 'Contoh: Gunakan dialog natural yang mudah dipraktikkan siswa.')}
-      `;
-      break;
-
-    case 'ide_games':
-    case 'flashcard':
-    case 'poster_edukasi':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Bahasa Inggris / Matematika'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Topik / Konsep Inti *', '', {required: true, max: 200, placeholder: 'Contoh: Kosakata Buah-buahan / Rumus Bangun Datar'})}
-        ${field('jumlah_soal', type === 'flashcard' ? 'Jumlah Kartu' : 'Jumlah Ide / Poin', '', {type: 'number', max: 50, placeholder: 'Contoh: 15'})}
-        ${field('duration', type === 'ide_games' ? 'Durasi & Ruang Main' : 'Ukuran / Format', '', {max: 100, placeholder: type === 'ide_games' ? 'Contoh: 15 Menit · Di Dalam Kelas' : 'Contoh: Siap Cetak A4 / Poster Dinding'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Daftar Kosakata / Rumus / Materi', getReferenceExample(type))}
-        ${textarea('instructions', 'Catatan Khusus', type === 'flashcard' ? 'Contoh: Sajikan tabel Sisi Depan dan Sisi Belakang.' : 'Contoh: Buat kalimat singkat, menarik, dan mudah diingat siswa.')}
-      `;
-      break;
-
-    case 'teks_pidato':
-    case 'teks_puisi':
-    case 'cerita_pendek':
-      grid = `
-        ${field('subject', 'Tema / Acara *', '', {required: true, max: 150, placeholder: type === 'teks_pidato' ? 'Contoh: Hari Guru Nasional / Upacara Bendera' : 'Contoh: Persahabatan / Cinta Lingkungan'})}
-        ${levelSelectBlock('Target Audiens / Pembaca *')}
-        ${field('topic', 'Judul / Pesan Utama *', '', {required: true, max: 200, placeholder: 'Contoh: Pentingnya Disiplin dan Kejujuran'})}
-        ${field('duration', type === 'teks_pidato' ? 'Durasi Baca' : 'Panjang Karya', '', {max: 80, placeholder: type === 'teks_pidato' ? 'Contoh: 3–5 Menit' : 'Contoh: 4 Bait / 500 Kata'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Poin Pesan Moral / Tokoh / Latar', getReferenceExample(type))}
-        ${textarea('instructions', 'Gaya Bahasa & Nada', 'Contoh: Gunakan bahasa yang menyentuh, sopan, dan mudah dibacakan.')}
-      `;
-      break;
-
-    /* ==================== 6. REFLEKSI & PENGEMBANGAN ==================== */
-    case 'refleksi_pembelajaran':
-    case 'jurnal_evaluasi':
-      grid = `
-        ${field('subject', 'Mata Pelajaran *', '', {required: true, max: 150, placeholder: 'Contoh: Matematika'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Materi / Periode yang Dievaluasi *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 2 Pecahan · Bulan November 2026'})}
-        ${field('duration', 'Tanggal / Periode Pelaksanaan', '', {max: 100, placeholder: 'Contoh: Minggu ke-3 November 2026'})}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-      `;
-      textareas = `
-        ${textarea('reference', 'Catatan Kejadian di Kelas / Kendala / Capaian Siswa', getReferenceExample(type))}
-        ${textarea('instructions', 'Format Evaluasi', 'Contoh: Susun rapi mencakup kekuatan, kendala, respons siswa, dan rencana perbaikan.')}
-      `;
-      break;
-
-    case 'catatan_tindak_lanjut':
-    case 'laporan_pengembangan':
-      grid = `
-        <input type="hidden" name="level" value="Pengembangan Profesi Guru">
-        ${field('topic', type === 'catatan_tindak_lanjut' ? 'Fokus Supervisi / Tindak Lanjut *' : 'Nama Kegiatan Diklat / KKG / MGMP *', '', {required: true, max: 200, placeholder: type === 'catatan_tindak_lanjut' ? 'Contoh: Tindak Lanjut Supervisi Akademik Semester Ganjil' : 'Contoh: Workshop Penyusunan Modul Ajar Berbasis AI'})}
-        ${field('subject', type === 'catatan_tindak_lanjut' ? 'Penilai / Supervisor *' : 'Penyelenggara Kegiatan *', '', {required: true, max: 150, placeholder: type === 'catatan_tindak_lanjut' ? 'Contoh: Kepala Sekolah / Pengawas' : 'Contoh: Dinas Pendidikan / KKG Kecamatan'})}
-        ${field('duration', 'Waktu & Tempat Pelaksanaan', '', {max: 150, placeholder: 'Contoh: 20–22 November 2026 · 32 JP (Daring/Luring)'})}
-        ${field('year', 'Tahun Ajaran / Tahun', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-      `;
-      textareas = `
-        ${textarea('reference', type === 'catatan_tindak_lanjut' ? 'Catatan Masukan Supervisor & Area Perbaikan' : 'Ringkasan Materi Kegiatan & Hasil yang Diperoleh', getReferenceExample(type))}
-        ${textarea('instructions', 'Format Laporan', 'Contoh: Susun formal siap cetak lengkap dengan tabel matriks rencana aksi / dampak di kelas.')}
-      `;
-      break;
-
-    /* ==================== FALLBACK ==================== */
-    default:
-      grid = `
-        ${field('subject', 'Mata Pelajaran / Bidang *', '', {required: true, max: 150, placeholder: 'Contoh: Pendidikan Agama Islam'})}
-        ${levelSelectBlock()}
-        ${field('topic', 'Topik / Judul Dokumen *', '', {required: true, max: 200, placeholder: 'Contoh: Bab 1'})}
-        ${field('year', 'Tahun Ajaran', '', {max: 40, placeholder: 'Contoh: 2026/2027'})}
-        ${selectField('semester', 'Semester', ['Ganjil', 'Genap'])}
-      `;
-      textareas = `
-        ${textarea('reference', 'Rujukan / Data Pendukung (opsional)', getReferenceExample(type))}
-        ${textarea('instructions', 'Catatan Khusus', 'Contoh: Susun rapi dan terstruktur.')}
-      `;
-      break;
-  }
-
-  return { formGrid: grid + providerField, textareas };
+  return getMenuFormConfig(
+    type,
+    { field, selectField, textarea, levelSelectBlock },
+    providerField
+  );
 }
 
 async function renderGenerator(type, isBack = false) {
@@ -2149,7 +1819,7 @@ async function renderGenerator(type, isBack = false) {
   state.generatorType = type;
   setRoute('generator', `Generator / ${title(type)}`);
   
- const providers = state.providers.map(p => {
+  const providers = state.providers.map(p => {
     let displayName = `${title(p.id)} · ${p.model}`;
     if (state.user && state.user.role !== 'admin') {
        if (p.id === 'gemini') displayName = 'EduPlan AI (Standard)';
@@ -2161,31 +1831,33 @@ async function renderGenerator(type, isBack = false) {
   });
   const noProvider = providers.length === 0;
   const config = getFormConfig(type, providers);
+  const tokenCost = getMenuTokenCost(type);
 
   document.querySelector('#content').innerHTML = `<div class="stack">
-    ${pageHead(`Generator ${title(type)}`, 'Lengkapi konteks pembelajaran agar draf lebih relevan.')}
-    <div class="notice">Isian dikirim ke provider pilihan Anda. Gunakan data anonim dan rujukan terverifikasi.</div>
+    ${pageHead(`Generator ${title(type)}`, getMenuDescription(type))}
+    <div class="notice">Isian dikirim ke mesin AI pilihan Anda. Gunakan data anonim dan rujukan terverifikasi.</div>
     <form class="card" data-form="generate">
       <h2>Konteks dokumen</h2>
       <div class="form-grid">${config.formGrid}</div>
       ${config.textareas}
       <p class="muted">Contoh di dalam kolom hanya ilustrasi. Guru: ${escapeHTML(state.user.name)} · Sekolah: ${escapeHTML(state.user.school || '[belum diisi]')}</p>
       <div class="row">
-        <button class="btn btn-primary" type="submit" ${noProvider ? 'disabled' : ''}>✦ Generate & simpan draf</button>
+        <button class="btn btn-primary" type="submit" ${noProvider ? 'disabled' : ''}>✦ Generate (${tokenCost.toLocaleString('id-ID')} Token)</button>
         ${button('Profil guru & sekolah', 'navigate', 'data-route="profile"', 'btn-outline')}
       </div>
       ${noProvider ? '<p class="notice mt-20">Belum ada provider aktif. Hubungi admin.</p>' : ''}
     </form>
   </div>`;
+
+  // Sinkronkan default tingkat kesulitan saat PAUD / TK terpilih pertama kali
+  const initialLevelSelect = document.getElementById('level-select');
+  if (initialLevelSelect) syncDifficultyForLevel(initialLevelSelect.value);
   
   if (state.tempReference) {
-    // PERBAIKAN: Gunakan setTimeout agar browser selesai melakukan "paint" DOM
-    // Mencegah dropdown macet atau freeze saat diisi otomatis oleh script
     setTimeout(() => {
       const referenceField = document.querySelector('textarea[name="reference"]');
       if (referenceField) referenceField.value = state.tempReference;
       
-      // --- TEMBAKKAN HASIL EKSTRAKSI KE SELURUH KOLOM ---
       const subjectField = document.querySelector('input[name="subject"]');
       const topicField = document.querySelector('input[name="topic"]');
       const durationField = document.querySelector('input[name="duration"]');
@@ -2203,71 +1875,61 @@ async function renderGenerator(type, isBack = false) {
       if (state.tempCurriculum && curriculumField) curriculumField.value = state.tempCurriculum;
       if (state.tempYear && yearField) yearField.value = state.tempYear;
       if (state.tempSemester && semesterSelect) semesterSelect.value = state.tempSemester;
-      if (jumlahSoalField) jumlahSoalField.value = state.tempJumlahSoal || '10';
+      if (jumlahSoalField && state.tempJumlahSoal) jumlahSoalField.value = state.tempJumlahSoal;
       
-   if (state.tempLevel && levelSelect) {
-         let matched = false;
-         let tLevel = state.tempLevel.toLowerCase();
+      if (state.tempLevel && levelSelect) {
+        let matched = false;
+        let tLevel = state.tempLevel.toLowerCase();
          
-         // 1. Pencocokan langsung
-         for (let i = 0; i < levelSelect.options.length; i++) {
-           let optVal = levelSelect.options[i].value.toLowerCase();
-           if (optVal.includes(tLevel) || tLevel.includes(optVal)) {
-              levelSelect.selectedIndex = i;
-              matched = true;
-              break;
-           }
-         }
+        for (let i = 0; i < levelSelect.options.length; i++) {
+          let optVal = levelSelect.options[i].value.toLowerCase();
+          if (optVal.includes(tLevel) || tLevel.includes(optVal)) {
+            levelSelect.selectedIndex = i;
+            matched = true;
+            break;
+          }
+        }
          
-         // 2. Pencocokan pintar menggunakan deteksi angka/angka romawi
-         if (!matched) {
-            const romanMap = {'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9', 'x': '10', 'xi': '11', 'xii': '12'};
-            let classNum = null;
-            
-            let numMatch = tLevel.match(/\b(1[0-2]|[1-9])\b/);
-            if (numMatch) {
-                classNum = numMatch[1];
-            } else {
-                let romanMatch = tLevel.match(/\b(viii|vii|vi|iv|v|iii|ii|ix|xi|xii|x|i)\b/);
-                if (romanMatch) {
-                    classNum = romanMap[romanMatch[1]];
-                }
+        if (!matched) {
+          const romanMap = {'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9', 'x': '10', 'xi': '11', 'xii': '12'};
+          let classNum = null;
+          let numMatch = tLevel.match(/\b(1[0-2]|[1-9])\b/);
+          if (numMatch) {
+            classNum = numMatch[1];
+          } else {
+            let romanMatch = tLevel.match(/\b(viii|vii|vi|iv|v|iii|ii|ix|xi|xii|x|i)\b/);
+            if (romanMatch) classNum = romanMap[romanMatch[1]];
+          }
+          if (classNum) {
+            for (let i = 0; i < levelSelect.options.length; i++) {
+              let optVal = levelSelect.options[i].value.toLowerCase();
+              if (optVal.includes('kelas ' + classNum + ' ')) {
+                levelSelect.selectedIndex = i;
+                matched = true;
+                break;
+              }
             }
+          }
+        }
 
-            if (classNum) {
-                for (let i = 0; i < levelSelect.options.length; i++) {
-                    let optVal = levelSelect.options[i].value.toLowerCase();
-                    if (optVal.includes('kelas ' + classNum + ' ')) {
-                        levelSelect.selectedIndex = i;
-                        matched = true;
-                        break;
-                    }
-                }
-            }
-         }
-
-         // 3. Jika benar-benar tidak terdeteksi, baru masukkan ke Custom
-         if (!matched) {
-            levelSelect.value = 'Lainnya / Umum';
-            // PERBAIKAN A: Paksa secara eksplisit agar gaya style 'display' berubah langsung
-            if (customContainer) customContainer.style.display = 'block';
-            if (levelCustom) {
-               levelCustom.value = state.tempLevel;
-               levelCustom.required = true;
-            }
-         } else {
-            // PERBAIKAN B: Jika terdeteksi bukan "Lainnya", paksa kontainer tertutup 
-            if (customContainer) customContainer.style.display = 'none';
-            if (levelCustom) levelCustom.required = false;
-         }
+        if (!matched) {
+          levelSelect.value = 'Lainnya / Umum';
+          if (customContainer) customContainer.style.display = 'block';
+          if (levelCustom) {
+            levelCustom.value = state.tempLevel;
+            levelCustom.required = true;
+          }
+        } else {
+          if (customContainer) customContainer.style.display = 'none';
+          if (levelCustom) levelCustom.required = false;
+        }
          
-         // PERBAIKAN C: Picu ulang event dengan jeda 10ms agar peramban merender ulang dropdown tanpa macet
-         setTimeout(() => {
-            levelSelect.dispatchEvent(new Event('change', { bubbles: true }));
-         }, 10);
+        setTimeout(() => {
+          levelSelect.dispatchEvent(new Event('change', { bubbles: true }));
+          syncDifficultyForLevel(matched ? levelSelect.value : state.tempLevel);
+        }, 10);
       }
 
-      // Bersihkan memori setelah ditembakkan
       state.tempReference = '';
       state.tempSubject = '';
       state.tempLevel = '';
@@ -2277,7 +1939,7 @@ async function renderGenerator(type, isBack = false) {
       state.tempSemester = '';
       state.tempCurriculum = '';
       state.tempJumlahSoal = '';
-    }, 50); // Jeda 50 milidetik agar HTML selesai terbentuk di layar
+    }, 50);
   }
 }
 
@@ -2291,12 +1953,7 @@ async function generate(form) {
   delete params.level_select;
   delete params.level_custom;
 
-  let tokenCost = 500; 
-  const docType = state.generatorType;
-  if (['rpp', 'modul_ajar'].includes(docType)) tokenCost = 1500; 
-  else if (['prota', 'promes', 'atp', 'silabus'].includes(docType)) tokenCost = 1200;
-  else if (['bank_soal', 'kisi_kisi', 'asesmen_sumatif'].includes(docType)) tokenCost = 1000;
-  else if (['bahan_bacaan', 'slide_presentasi'].includes(docType)) tokenCost = 800;
+  const tokenCost = getMenuTokenCost(state.generatorType);
 
   const userIdentifier = state.token || state.user?.email;
 
@@ -2596,6 +2253,23 @@ window.switchEditorTab = function(mode) {
   }
 };
 
+
+function getActiveOrientation(docMeta = state.editor?.doc) {
+  const saved = state.editor?.orientation;
+  if (saved === 'landscape' || saved === 'portrait') return saved;
+  return getMenuConfig(docMeta?.type).pageOrientation === 'landscape' ? 'landscape' : 'portrait';
+}
+
+window.setPaperOrientation = function(mode) {
+  if (!state.editor) return;
+  state.editor.orientation = mode === 'landscape' ? 'landscape' : 'portrait';
+  const btnP = document.getElementById('btn-orient-portrait');
+  const btnL = document.getElementById('btn-orient-landscape');
+  if (btnP) btnP.classList.toggle('is-active', state.editor.orientation === 'portrait');
+  if (btnL) btnL.classList.toggle('is-active', state.editor.orientation === 'landscape');
+  renderPaperPreview();
+};
+
 function renderPaperPreview() {
   const container = document.getElementById('editor-paper-body');
   const editorEl = document.getElementById('editor-text');
@@ -2605,9 +2279,26 @@ function renderPaperPreview() {
   const rawText = editorEl.value || '';
   const docTitle = (titleInput ? titleInput.value : state.editor?.doc?.title) || 'Dokumen';
   const docMeta = state.editor?.doc || {};
+  const menuCfg = getMenuConfig(docMeta.type);
+  const isLandscape = getActiveOrientation(docMeta) === 'landscape';
+  const isLeftAlign = menuCfg.textAlign === 'left';
+  const isOfficialLetter = menuCfg.headerMode === 'official_letter';
+  const isExamDoc = menuCfg.headerMode === 'student_sheet';
+  const sig = getSignatureData(state.user, docMeta, menuCfg.rightSignerLabel);
+
+  // Sesuaikan dimensi kertas A4 Potret / Lanskap di pratinjau
+  container.style.width = isLandscape ? '1123px' : '794px';
+  container.style.minHeight = isLandscape ? '794px' : '1123px';
+  container.style.padding = isLandscape ? '48px 60px' : '60px 72px';
+
+  const btnP = document.getElementById('btn-orient-portrait');
+  const btnL = document.getElementById('btn-orient-landscape');
+  if (btnP) btnP.classList.toggle('is-active', !isLandscape);
+  if (btnL) btnL.classList.toggle('is-active', isLandscape);
 
   if (!rawText.trim()) {
     container.innerHTML = `<p style="text-align:center; color:#64748b; padding:40px 0;">Belum ada isi dokumen untuk ditampilkan.</p>`;
+    requestAnimationFrame(fitPaperPreview);
     return;
   }
 
@@ -2621,38 +2312,100 @@ function renderPaperPreview() {
     .replace(/\^2\b/g, '²').replace(/\^3\b/g, '³')
     .replace(/[\$\\]/g, '');
 
-  const formatInline = (text) => escapeHTML(cleanMath(text))
-    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.*?)\*/g, '<em>$1</em>');
-
-  // Ekstrak semua <svg> agar dirender utuh di atas kertas putih
+  // Ekstrak semua <svg> tanpa memecah baris tabel Markdown
   const svgBlocks = [];
-  const normalized = rawText
+  const normalized = stripExamMetaPreamble(rawText, isExamDoc)
     .replace(/```(?:svg|xml|html)?\s*(<svg[\s\S]*?<\/svg>)\s*```/gi, '$1')
-    .replace(/<svg[\s\S]*?<\/svg>/gi, (m) => {
+    .replace(/[ \t]*\n?[ \t]*<svg[\s\S]*?<\/svg>[ \t]*\n?[ \t]*/gi, (fullMatch, offset, fullStr) => {
+      const svgOnly = fullMatch.match(/<svg[\s\S]*?<\/svg>/i)[0];
       const idx = svgBlocks.length;
-      svgBlocks.push(m);
+      svgBlocks.push(svgOnly);
+      const prevLineStart = fullStr.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+      const prevText = fullStr.slice(prevLineStart, offset).trim();
+      if (prevText.startsWith('|') && !prevText.endsWith('|')) {
+        return ` [[SVG_INLINE_${idx}]] `;
+      }
       return `\n[[SVG_PREVIEW_${idx}]]\n`;
     });
+
+  const formatInline = (text) => escapeHTML(cleanMath(text))
+    .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/\[\[SVG_INLINE_(\d+)\]\]/g, (_, idx) => `<div style="margin:6px 0; text-align:center;">${svgBlocks[Number(idx)] || ''}</div>`);
 
   const rows = normalized.split('\n');
   const out = [];
   let inTable = false;
   let isHead = true;
+  let tableColSpecs = [];
+  let kvItems = [];
+  let letterMetaItems = [];
   let skipSig = false;
 
-  // Header judul kertas
-  const cleanExamTitle = docTitle.replace(/^Draf\s+/i, '').trim();
-  const isExamDoc = ['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'lkpd'].includes(docMeta.type);
+  const flushPreviewKv = () => {
+    if (!kvItems.length) return;
+    out.push(`
+      <table style="width:100%; border-collapse:collapse; border:1px solid #0f172a; margin:8px 0 16px 0; font-size:14px;">
+        <tr><td style="padding:8px 12px; border:1px solid #0f172a;">
+          <table style="width:100%; border-collapse:collapse; border:none;">
+            ${kvItems.map(([k, v]) => `
+              <tr>
+                <td style="width:28%; padding:2px 4px; vertical-align:top; font-weight:600;">${escapeHTML(k)}</td>
+                <td style="width:3%; padding:2px 0; vertical-align:top; text-align:center;">:</td>
+                <td style="width:69%; padding:2px 4px; vertical-align:top; text-align:justify;">${formatInline(v)}</td>
+              </tr>`).join('')}
+          </table>
+        </td></tr>
+      </table>
+    `);
+    kvItems = [];
+  };
 
-  out.push(`
-    <div style="text-align:center; border-bottom:3px double #0f172a; padding-bottom:10px; margin-bottom:18px;">
-      <div style="font-size:15px; font-weight:700; text-transform:uppercase; letter-spacing:0.3px;">${escapeHTML(state.user?.region || 'PEMERINTAH PROVINSI / KABUPATEN')}</div>
-      <div style="font-size:17px; font-weight:800; text-transform:uppercase;">${escapeHTML(state.user?.school || 'EDUPLAN AI')}</div>
-      <div style="font-size:12px; color:#334155; margin-top:2px;">${escapeHTML(state.user?.address || '')}</div>
-    </div>
-    <h2 style="text-align:center; font-size:16px; font-weight:700; text-transform:uppercase; margin:0 0 14px 0;">${escapeHTML(isExamDoc ? cleanExamTitle : docTitle)}</h2>
-  `);
+  const flushPreviewLetterMeta = () => {
+    if (!letterMetaItems.length) return;
+    if (letterMetaItems.length === 1 && /^nomor$/i.test(letterMetaItems[0][0])) {
+      out.push(`<p style="margin:-6px 0 14px 0; text-align:center;">${escapeHTML(letterMetaItems[0][0])}: ${formatInline(letterMetaItems[0][1])}</p>`);
+      letterMetaItems = [];
+      return;
+    }
+    out.push(`
+      <table style="width:100%; border-collapse:collapse; border:none; margin:4px 0 14px 0; font-size:15px;">
+        ${letterMetaItems.map(([k, v]) => `
+          <tr>
+            <td style="width:15%; padding:2px 4px 2px 0; border:none; vertical-align:top;">${escapeHTML(k)}</td>
+            <td style="width:3%; padding:2px 0; border:none; vertical-align:top; text-align:center;">:</td>
+            <td style="width:82%; padding:2px 0 2px 4px; border:none; vertical-align:top; text-align:left;">${formatInline(v)}</td>
+          </tr>`).join('')}
+      </table>
+    `);
+    letterMetaItems = [];
+  };
+
+  // Kop Surat & Judul adaptif sesuai peran sub-menu
+  const logoLeftUrl = state.user?.logoLeft === '' ? '' : (state.user?.logoLeft || `${window.location.origin}/asset/logo.png`);
+  const logoRightUrl = state.user?.logoRight || '';
+  const cleanTitle = docTitle.replace(/^Draf\s+/i, '').trim();
+
+  if (menuCfg.headerMode !== 'clean') {
+    out.push(`
+      <table style="width:100%; border-collapse:collapse; border:none; border-bottom:3px double #0f172a; margin-bottom:16px;">
+        <tr>
+          ${logoLeftUrl ? `<td style="width:15%; border:none; text-align:center; vertical-align:middle; padding:0 0 8px 0;"><img src="${logoLeftUrl}" alt="" onerror="this.style.display='none'" style="max-width:74px; max-height:74px; object-fit:contain;"></td>` : ''}
+          <td style="border:none; text-align:center; vertical-align:middle; padding:0 8px 8px 8px;">
+            <div style="font-size:15px; font-weight:700; text-transform:uppercase; letter-spacing:0.3px;">${escapeHTML(state.user?.region || 'PEMERINTAH PROVINSI / KABUPATEN')}</div>
+            <div style="font-size:17px; font-weight:800; text-transform:uppercase;">${escapeHTML(state.user?.school || 'EDUPLAN AI')}</div>
+            <div style="font-size:12px; color:#334155; margin-top:2px;">Alamat : ${escapeHTML(state.user?.address || 'Jalan Pendidikan No. 7')}<br>Kontak : ${escapeHTML(state.user?.phone || '-')}, E-mail : ${escapeHTML(state.user?.email || '-')}</div>
+          </td>
+          ${logoRightUrl ? `<td style="width:15%; border:none; text-align:center; vertical-align:middle; padding:0 0 8px 0;"><img src="${logoRightUrl}" alt="" onerror="this.style.display='none'" style="max-width:74px; max-height:74px; object-fit:contain;"></td>` : ''}
+        </tr>
+      </table>
+    `);
+  }
+
+  if (menuCfg.headerMode !== 'official_letter') {
+    out.push(`<h2 style="text-align:center; font-size:16px; font-weight:700; text-transform:uppercase; margin:0 0 14px 0;">${escapeHTML(cleanTitle)}</h2>`);
+  }
 
   if (isExamDoc) {
     out.push(`
@@ -2661,11 +2414,12 @@ function renderPaperPreview() {
           <td style="width:50%; border:1px solid #0f172a; padding:8px 10px; vertical-align:top;">
             <div>Nama Siswa : ....................................</div>
             <div>Kelas / Fase : ${escapeHTML(docMeta.level || '........................')}</div>
+            <div>Nomor Absen : ....................................</div>
             <div>Mata Pelajaran : ${escapeHTML(docMeta.subject || '........................')}</div>
           </td>
           <td style="width:50%; border:1px solid #0f172a; padding:8px 10px; vertical-align:top;">
             <div>Hari / Tanggal : ${escapeHTML(docMeta.doc_date || '........................')}</div>
-            <div>Waktu : ${escapeHTML(docMeta.duration || '............ Menit')}</div>
+            <div>Waktu : ${escapeHTML(docMeta.duration ? (/^\d+$/.test(String(docMeta.duration).trim()) ? `${String(docMeta.duration).trim()} Menit` : docMeta.duration) : '............ Menit')}</div>
             <div>Nilai : </div>
           </td>
         </tr>
@@ -2679,38 +2433,64 @@ function renderPaperPreview() {
     const svgPh = tRow.match(/^\[\[SVG_PREVIEW_(\d+)\]\]$/);
     if (svgPh) {
       if (inTable) { out.push('</tbody></table>'); inTable = false; isHead = true; }
+      flushPreviewKv();
+      flushPreviewLetterMeta();
       out.push(`<div style="display:flex; justify-content:center; margin:14px 0; overflow-x:auto;">${svgBlocks[Number(svgPh[1])]}</div>`);
       continue;
     }
 
     if (tRow === '---' || tRow === '***' || tRow === '___' || tRow === '$$') continue;
-	
-	
-	const plainSig = tRow.replace(/[\*\_]/g, '').trim();
+
+    // Blok Tanda Tangan Adaptif (Otomatis dari Profil + Aman untuk Tembusan & Lembar Konfirmasi)
+    const plainSig = tRow.replace(/[\*\_]/g, '').trim();
     if (skipSig) {
-     if (/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i.test(plainSig) || /^[\W_]+$/.test(plainSig) || plainSig === '') {
+      if (/^(tembusan|lembar konfirmasi|catatan|lampiran)\b/i.test(plainSig)) {
+        skipSig = false;
+      } else if (/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|Koordinator|Pembina|Notulis|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i.test(plainSig) || /^[\W_]+$/.test(plainSig) || plainSig === '') {
         continue;
       } else {
         skipSig = false;
       }
     }
-    if (/^Mengetahui,?/i.test(plainSig)) {
+    if (menuCfg.signatureMode === 'principal_only' && /^(Kepala Sekolah|Mengetahui),?\s*$/i.test(plainSig)) {
       if (inTable) { out.push('</tbody></table>'); inTable = false; isHead = true; }
+      flushPreviewKv();
+      flushPreviewLetterMeta();
       skipSig = true;
       out.push(`
-        <table style="width:100%; border:none; border-collapse:collapse; margin-top:28px; font-size:15px;">
+        <table style="width:100%; border:none; border-collapse:collapse; margin-top:28px; margin-bottom:20px; font-size:15px;">
+          <tr>
+            <td style="width:50%; border:none;"></td>
+            <td style="width:50%; border:none; text-align:center; vertical-align:top; padding:0 16px;">
+              ${escapeHTML(sig.dateLine)}<br>Kepala Sekolah
+              <div style="height:64px;"></div>
+              <div style="font-weight:700; text-decoration:underline;">${escapeHTML(sig.principalNameDisplay)}</div>
+              <div>${escapeHTML(sig.principalNipLine)}</div>
+            </td>
+          </tr>
+        </table>
+      `);
+      continue;
+    }
+    if (menuCfg.signatureMode !== 'none' && /^Mengetahui,?/i.test(plainSig)) {
+      if (inTable) { out.push('</tbody></table>'); inTable = false; isHead = true; }
+      flushPreviewKv();
+      flushPreviewLetterMeta();
+      skipSig = true;
+      out.push(`
+        <table style="width:100%; border:none; border-collapse:collapse; margin-top:28px; margin-bottom:20px; font-size:15px;">
           <tr>
             <td style="width:50%; border:none; text-align:center; vertical-align:top; padding:0 16px;">
               Mengetahui,<br>Kepala Sekolah
               <div style="height:64px;"></div>
-              <div style="font-weight:700; text-decoration:underline;">______________________________</div>
-              <div>NIP. ........................................</div>
+              <div style="font-weight:700; text-decoration:underline;">${escapeHTML(sig.principalNameDisplay)}</div>
+              <div>${escapeHTML(sig.principalNipLine)}</div>
             </td>
             <td style="width:50%; border:none; text-align:center; vertical-align:top; padding:0 16px;">
-              ......................., ..............................<br>Guru / Penyusun
+              ${escapeHTML(sig.dateLine)}<br>${escapeHTML(sig.rightRole)}
               <div style="height:64px;"></div>
-              <div style="font-weight:700; text-decoration:underline;">${escapeHTML(state.user?.name || '______________________________')}</div>
-              <div>NIP. ........................................</div>
+              <div style="font-weight:700; text-decoration:underline;">${escapeHTML(sig.teacherNameDisplay)}</div>
+              <div>${escapeHTML(sig.teacherNipLine)}</div>
             </td>
           </tr>
         </table>
@@ -2718,22 +2498,35 @@ function renderPaperPreview() {
       continue;
     }
 
-    // Tabel Markdown
+    // Tabel Markdown (kolom No, JP, Semester otomatis ramping & font adaptif)
     if (tRow.startsWith('|') && tRow.endsWith('|')) {
-      if (tRow.match(/^\|[\s\-\:]+\|/)) continue;
-      if (!inTable) {
-        out.push(`<table style="width:100%; border-collapse:collapse; margin:12px 0 16px 0; font-size:13.5px;">`);
-        inTable = true;
-        isHead = true;
-      }
+      flushPreviewKv();
+      flushPreviewLetterMeta();
+      if (tRow.match(/^\|(?=[^|]*-)[\s\-\:\|]+\|$/)) continue;
       let cells = tRow.split('|');
       if (cells[0].trim() === '') cells.shift();
       if (cells[cells.length - 1].trim() === '') cells.pop();
+      if (!inTable) {
+        tableColSpecs = cells.length >= 3 ? cells.map((hCell) => {
+          const h = String(hCell || '').replace(/[\*\_\s\.]/g, '').toLowerCase();
+          if (h === 'no' || h === 'nomor' || h === 'nosoal') return '44px';
+          if (h === 'jp' || h === 'alokasijp' || h === 'semester' || h === 'jam' || h === 'skor' || h === 'bobot' || h === 'nilai' || h === 'level' || h === 'levelkognitif' || h === 'ya' || h === 'tidak' || h === 's' || h === 'i' || h === 'a' || h === 'l/p') return '62px';
+          return '';
+        }) : [];
+        const tFont = cells.length >= 6 ? (isLandscape ? '13px' : '12px') : '13.5px';
+        out.push(`<table style="width:100%; border-collapse:collapse; margin:12px 0 16px 0; font-size:${tFont};">`);
+        inTable = true;
+        isHead = true;
+      }
       const tag = isHead ? 'th' : 'td';
-      const cellStyle = isHead
-        ? 'border:1px solid #0f172a; padding:7px 10px; background:#f1f5f9; font-weight:700; text-align:center;'
-        : 'border:1px solid #0f172a; padding:7px 10px; vertical-align:top;';
-      const rowHtml = `<tr>${cells.map(c => `<${tag} style="${cellStyle}">${formatInline(c.trim()) || '&nbsp;'}</${tag}>`).join('')}</tr>`;
+      const pad = tableColSpecs.length >= 6 ? '6px 5px' : '7px 8px';
+      const rowHtml = `<tr>${cells.map((c, cIdx) => {
+        const wSpec = tableColSpecs[cIdx] || '';
+        const cellStyle = isHead
+          ? `border:1px solid #0f172a; padding:${pad}; background:#f1f5f9; font-weight:700; text-align:center; ${wSpec ? `width:${wSpec};` : ''}`
+          : `border:1px solid #0f172a; padding:${pad}; vertical-align:top; ${wSpec ? `width:${wSpec}; text-align:center;` : 'text-align:left;'}`;
+        return `<${tag} style="${cellStyle}">${formatInline(c.trim()) || '&nbsp;'}</${tag}>`;
+      }).join('')}</tr>`;
       if (isHead) { out.push(`<thead>${rowHtml}</thead><tbody>`); isHead = false; }
       else out.push(rowHtml);
       continue;
@@ -2741,10 +2534,39 @@ function renderPaperPreview() {
       out.push('</tbody></table>');
       inTable = false;
       isHead = true;
+      tableColSpecs = [];
     }
 
     const cleanRow = tRow.replace(/^([#>\s]+)/g, '').trim();
-    if (!cleanRow) { out.push('<div style="height:6px;"></div>'); continue; }
+    if (!cleanRow) {
+      flushPreviewKv();
+      flushPreviewLetterMeta();
+      out.push(`<div style="height:${isLeftAlign ? '12px' : '6px'};"></div>`);
+      continue;
+    }
+
+    // Blok Kepala Surat Dinas (Nomor / Lampiran / Hal sejajar tanpa bullet)
+    if (isOfficialLetter && !cleanRow.includes('|')) {
+      const letterMetaMatch = cleanRow.match(/^(?:[\-\*\u2022]\s*)?(?:\*\*)?(Nomor|Lampiran|Hal|Perihal|Sifat)(?:\*\*)?\s*:\s*(.*)$/i);
+      if (letterMetaMatch) {
+        flushPreviewKv();
+        letterMetaItems.push([letterMetaMatch[1].trim(), letterMetaMatch[2].trim()]);
+        continue;
+      } else {
+        flushPreviewLetterMeta();
+      }
+    } else {
+      flushPreviewLetterMeta();
+    }
+
+    // Kotak Identitas / Informasi Umum (khusus key metadata)
+    const kvMatch = cleanRow.match(/^[\-\*\>]\s*(?:>\s*)?(?:\*\*)?([^:\*]{2,50})(?:\*\*)?\s*:\s*(.+)$/i);
+    if (kvMatch && !cleanRow.includes('|') && IDENTITY_KEY_RE.test(kvMatch[1].trim())) {
+      kvItems.push([kvMatch[1].trim(), kvMatch[2].trim()]);
+      continue;
+    } else {
+      flushPreviewKv();
+    }
 
     // Menjodohkan (<==>)
     const matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
@@ -2798,23 +2620,39 @@ function renderPaperPreview() {
     }
 
     const plainUpper = cleanRow.replace(/[\*\_]/g, '').toUpperCase();
-    const isHeading = /^([A-Z]|[IVX]+)\.\s+/.test(plainUpper) || /^(BAGIAN\s+[A-D]|KUNCI JAWABAN|PEDOMAN PENSKORAN|PETUNJUK PENGERJAAN|LAMPIRAN|RUBRIK|KISI-KISI)/.test(plainUpper);
+    const isKunciPageBreak = IS_KUNCI_HEADING_RE.test(plainUpper) && cleanRow.length < 120;
+    const isLampiranPageBreak = /^([A-Z]|[IVX]+)\.\s+LAMPIRAN\b|^LAMPIRAN\b/.test(plainUpper) && cleanRow.length < 120;
+    const isHeading = isKunciPageBreak || isLampiranPageBreak || /^([A-Z]|[IVX]+)\.\s+/.test(plainUpper) || /^(BAGIAN\s+[A-D]|KUNCI JAWABAN|PEDOMAN PENSKORAN|PANDUAN PEMETAAN|PETUNJUK PENGERJAAN|LAMPIRAN|RUBRIK|KISI-KISI|LEMBAR KONFIRMASI)/.test(plainUpper);
     const listMatch = cleanRow.match(/^([0-9]+\.|[a-z][\.\)]|\-|\*)\s+(.+)$/i);
     const hasArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanRow);
 
     if (isHeading && cleanRow.length < 120) {
+      if (isKunciPageBreak || isLampiranPageBreak) {
+        const padX = isLandscape ? 60 : 72;
+        const breakLabel = isKunciPageBreak
+          ? '✂ Halaman Baru · Lembar Kunci Jawaban (Terpisah dari Soal Siswa)'
+          : 'Halaman Baru · Lampiran';
+        out.push(`<div style="margin:36px -${padX}px 28px -${padX}px; padding:12px 16px; background:#e2e8f0; border-top:1px solid #cbd5e1; border-bottom:1px solid #cbd5e1; box-shadow:inset 0 4px 8px rgba(15,23,42,0.07), inset 0 -4px 8px rgba(15,23,42,0.05); text-align:center; font-family:system-ui,-apple-system,sans-serif; font-size:11px; font-weight:700; letter-spacing:0.4px; color:#475569; text-transform:uppercase;">${breakLabel}</div>`);
+      }
       out.push(`<h3 style="font-size:15px; font-weight:700; text-transform:uppercase; margin:18px 0 8px 0; color:#0f172a;">${formatInline(cleanRow)}</h3>`);
     } else if (hasArabic) {
       out.push(`<div dir="rtl" style="text-align:right; font-size:20px; line-height:1.9; margin:8px 0;">${formatInline(cleanRow)}</div>`);
     } else if (listMatch) {
       const marker = (listMatch[1] === '-' || listMatch[1] === '*') ? '•' : listMatch[1];
-      out.push(`<div style="display:flex; gap:8px; margin-bottom:6px; text-align:justify;"><span style="font-weight:700; min-width:22px;">${escapeHTML(marker)}</span><div style="flex:1;">${formatInline(listMatch[2])}</div></div>`);
+      out.push(`<div style="display:flex; gap:8px; margin-bottom:6px; text-align:${isLeftAlign ? 'left' : 'justify'};"><span style="font-weight:700; min-width:22px;">${escapeHTML(marker)}</span><div style="flex:1;">${formatInline(listMatch[2])}</div></div>`);
     } else {
-      out.push(`<p style="margin:0 0 8px 0; text-align:justify;">${formatInline(cleanRow)}</p>`);
+      const isLetterSalutation = isOfficialLetter && /^(Yth\.|Kepada\s+Yth\.|di\s+Tempat|Dengan\s+hormat|Assalamu|Wassalamu|Hormat\s+kami|Tembusan\s*:)/i.test(cleanRow);
+      const isAllCapsCenter = !isLeftAlign && cleanRow === cleanRow.toUpperCase() && /[A-Z]/.test(cleanRow) && cleanRow.length < 90;
+      const align = isAllCapsCenter ? 'center' : ((isLeftAlign || isLetterSalutation) ? 'left' : 'justify');
+      const marginBottom = isLeftAlign ? '3px' : (isLetterSalutation ? '4px' : '8px');
+      const extraWeight = isAllCapsCenter ? 'font-weight:700; margin-top:10px;' : '';
+      out.push(`<p style="margin:0 0 ${marginBottom} 0; text-align:${align}; ${extraWeight}">${formatInline(cleanRow)}</p>`);
     }
   }
 
-if (inTable) out.push('</tbody></table>');
+  if (inTable) out.push('</tbody></table>');
+  flushPreviewKv();
+  flushPreviewLetterMeta();
   container.innerHTML = out.join('\n');
   requestAnimationFrame(fitPaperPreview);
 }
@@ -2829,19 +2667,22 @@ function applyPaperScale() {
   const label = document.getElementById('paper-zoom-label');
   if (!wrap || !viewport || !scaler || !paper || wrap.style.display === 'none') return;
 
+  const paperW = parseFloat(paper.style.width) || 794;
   const availableW = Math.max(240, wrap.clientWidth - 24);
-  const baseScale = Math.min(1, availableW / 794);
+  const baseScale = Math.min(1, availableW / paperW);
   const maxZoom = Math.max(2, 1.4 / baseScale);
 
   paperZoomFactor = Math.min(maxZoom, Math.max(1, paperZoomFactor));
   const finalScale = baseScale * paperZoomFactor;
 
   paper.style.transform = `scale(${finalScale})`;
-  scaler.style.width = `${Math.floor(794 * finalScale)}px`;
+  scaler.style.width = `${Math.floor(paperW * finalScale)}px`;
   scaler.style.height = `${Math.ceil(paper.offsetHeight * finalScale)}px`;
 
   if (label) {
-    label.textContent = paperZoomFactor <= 1.01 ? 'Full A4' : `${Math.round(paperZoomFactor * 100)}%`;
+    label.textContent = paperZoomFactor <= 1.01
+      ? (paperW > 900 ? 'Full Lanskap' : 'Full A4')
+      : `${Math.round(paperZoomFactor * 100)}%`;
   }
 }
 
@@ -2889,6 +2730,8 @@ function renderEditor() {
   setRoute('editor', 'Editor dokumen');
   const doc = state.editor.doc;
   const hasContent = Boolean((state.editor.text || '').trim());
+  const activeOrient = getActiveOrientation(doc);
+  const isLand = activeOrient === 'landscape';
   
   let displayProvider = title(doc.provider);
   if (state.user && state.user.role !== 'admin') {
@@ -2987,12 +2830,38 @@ function renderEditor() {
       color: #ffffff;
       box-shadow: 0 2px 6px rgba(91, 77, 224, 0.28);
     }
-	
-	.edu-seg-btn:focus {
+    .edu-seg-btn:focus {
       outline: none;
     }
     .edu-seg-btn:focus-visible {
       box-shadow: 0 0 0 2px rgba(91, 77, 224, 0.35);
+    }
+    .edu-orient-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+    }
+    .edu-orient-btn {
+      height: 24px;
+      min-height: 24px;
+      padding: 0 8px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: #475569;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .edu-orient-btn.is-active {
+      background: var(--primary, #5b4de0);
+      color: #ffffff;
     }
     .edu-format-bar {
       display: flex;
@@ -3040,8 +2909,6 @@ function renderEditor() {
       color: var(--primary, #5b4de0);
       border-color: rgba(91, 77, 224, 0.35);
     }
-	
-	
     @media (max-width: 640px) {
       .edu-action-grid {
         display: grid;
@@ -3063,9 +2930,7 @@ function renderEditor() {
         padding: 8px 10px;
         font-size: 12.5px;
       }
-	  
-	  
-	  .edu-format-bar {
+      .edu-format-bar {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 6px;
@@ -3085,8 +2950,6 @@ function renderEditor() {
         grid-column: 1 / -1;
         margin-left: 0;
       }
-	  
-	  
     }
   </style>
   <div class="stack">
@@ -3094,7 +2957,7 @@ function renderEditor() {
       <div><h1>Editor dokumen</h1><p class="muted mb-0">${escapeHTML(title(doc.type))} · ${escapeHTML(displayProvider)} · ${escapeHTML(doc.owner)}</p></div>
       ${button('← Riwayat', 'navigate', 'data-route="history"', 'btn-outline')}
     </div>
-    <div class="notice">Anda dapat melihat pratinjau kertas atau menyunting draf di bawah ini sebelum mengunduhnya ke format PDF atau Microsoft Word (.docx).</div>
+    <div class="notice">Anda dapat melihat pratinjau kertas, mengganti orientasi Potret/Lanskap, atau menyunting draf sebelum mengunduhnya ke PDF atau Microsoft Word (.docx).</div>
     <form class="card" data-form="save-document">
       ${field('title', 'Judul dokumen', doc.title, {required: true, max: 180})}
 
@@ -3143,19 +3006,25 @@ function renderEditor() {
          Perbaiki Teks AI
       </button>
 
-<!-- WADAH PRATINJAU KERTAS A4 -->
+      <!-- WADAH PRATINJAU KERTAS A4 -->
       <div id="editor-preview-wrap" style="display:${hasContent ? 'block' : 'none'}; width:100%; max-width:100%; box-sizing:border-box; background:#e2e8f0; border:1px solid var(--line); border-radius:12px; padding:10px; margin-bottom:12px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; padding:4px 8px; background:#ffffff; border-radius:8px; border:1px solid #cbd5e1;">
-          <small style="color:#475569; font-weight:600; font-size:12px;">Pratinjau A4</small>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; padding:6px 8px; background:#ffffff; border-radius:8px; border:1px solid #cbd5e1;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <small style="color:#475569; font-weight:600; font-size:12px;">Kertas A4</small>
+            <div class="edu-orient-group" role="group" aria-label="Orientasi kertas cetak">
+              <button type="button" id="btn-orient-portrait" class="edu-orient-btn ${isLand ? '' : 'is-active'}" onclick="setPaperOrientation('portrait')" title="Cetak Tegak (Portrait)">Potret</button>
+              <button type="button" id="btn-orient-landscape" class="edu-orient-btn ${isLand ? 'is-active' : ''}" onclick="setPaperOrientation('landscape')" title="Cetak Mendatar (Landscape)">Lanskap</button>
+            </div>
+          </div>
           <div style="display:flex; align-items:center; gap:6px;">
             <button type="button" onclick="zoomPaperPreview(-0.25)" style="width:28px; height:28px; min-height:28px; padding:0; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; color:#0f172a; font-weight:700; cursor:pointer;">−</button>
-            <button type="button" id="paper-zoom-label" onclick="zoomPaperPreview(0)" style="height:28px; min-height:28px; padding:0 10px; border:1px solid #cbd5e1; border-radius:6px; background:#ffffff; color:#0f172a; font-size:12px; font-weight:600; cursor:pointer;" title="Reset ke Full A4">Full A4</button>
+            <button type="button" id="paper-zoom-label" onclick="zoomPaperPreview(0)" style="height:28px; min-height:28px; padding:0 10px; border:1px solid #cbd5e1; border-radius:6px; background:#ffffff; color:#0f172a; font-size:12px; font-weight:600; cursor:pointer;" title="Reset ukuran pas layar">${isLand ? 'Full Lanskap' : 'Full A4'}</button>
             <button type="button" onclick="zoomPaperPreview(0.25)" style="width:28px; height:28px; min-height:28px; padding:0; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; color:#0f172a; font-weight:700; cursor:pointer;">+</button>
           </div>
         </div>
         <div id="editor-preview-viewport" style="width:100%; max-height:70vh; overflow:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y;">
           <div id="editor-paper-scaler" style="position:relative; margin:0 auto; overflow:hidden;">
-            <div id="editor-paper-body" style="position:absolute; top:0; left:0; background:#ffffff; color:#0f172a; width:794px; min-height:1123px; padding:60px 72px; box-sizing:border-box; border-radius:2px; box-shadow:0 6px 24px rgba(15,23,42,0.16); font-family:'Times New Roman', Times, serif; font-size:15px; line-height:1.55; transform-origin:top left;"></div>
+            <div id="editor-paper-body" style="position:absolute; top:0; left:0; background:#ffffff; color:#0f172a; width:${isLand ? '1123px' : '794px'}; min-height:${isLand ? '794px' : '1123px'}; padding:${isLand ? '48px 60px' : '60px 72px'}; box-sizing:border-box; border-radius:2px; box-shadow:0 6px 24px rgba(15,23,42,0.16); font-family:'Times New Roman', Times, serif; font-size:15px; line-height:1.55; transform-origin:top left;"></div>
           </div>
         </div>
       </div>
@@ -3201,13 +3070,16 @@ function syncDocument(doc) {
 }
 
 async function persistEditor() {
+  const prevOrient = state.editor?.orientation;
   const values = editorValues();
   const doc = await api('saveDocument', values);
-  state.editor = {doc, text: values.text};
+  state.editor = {doc, text: values.text, orientation: prevOrient};
   state.dirty = false;
   syncDocument(doc);
   $('#editor-status').textContent = `Tersimpan · revisi ${doc.revision}`;
 }
+
+
 
 async function saveDocument() {
   await run(async () => { await persistEditor(); showToast('Perubahan disimpan.'); }, 'Menyimpan dokumen...');
@@ -3279,7 +3151,7 @@ async function buildNativeDocx(cfg) {
 
   const {
     Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
-    ImageRun, WidthType, AlignmentType, BorderStyle, VerticalAlign, ShadingType
+    ImageRun, WidthType, AlignmentType, BorderStyle, VerticalAlign, ShadingType, PageOrientation
   } = docxLib;
 
   const FONT = 'Times New Roman';
@@ -3361,106 +3233,127 @@ async function buildNativeDocx(cfg) {
 
   const parseInlineRuns = (text, baseOpts = {}) => {
     const runs = [];
+    const lines = String(text || '').split(/<br\s*\/?>/i);
     const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
-    let last = 0;
-    let m;
-    while ((m = tokenRegex.exec(text)) !== null) {
-      if (m.index > last) {
-        runs.push(new TextRun({ text: text.slice(last, m.index), font: FONT, size: 24, ...baseOpts }));
+    lines.forEach((line, lineIdx) => {
+      let last = 0;
+      let m;
+      tokenRegex.lastIndex = 0;
+      let firstInLine = true;
+      const pushRun = (runText, extra = {}) => {
+        const opts = { text: runText, font: FONT, size: 24, ...baseOpts, ...extra };
+        if (lineIdx > 0 && firstInLine) {
+          opts.break = 1;
+          firstInLine = false;
+        }
+        runs.push(new TextRun(opts));
+      };
+      while ((m = tokenRegex.exec(line)) !== null) {
+        if (m.index > last) pushRun(line.slice(last, m.index));
+        const tok = m[0];
+        if (tok.startsWith('**')) pushRun(tok.slice(2, -2), { bold: true });
+        else pushRun(tok.slice(1, -1), { italics: true });
+        last = m.index + tok.length;
       }
-      const tok = m[0];
-      if (tok.startsWith('**')) {
-        runs.push(new TextRun({ text: tok.slice(2, -2), font: FONT, size: 24, ...baseOpts, bold: true }));
-      } else {
-        runs.push(new TextRun({ text: tok.slice(1, -1), font: FONT, size: 24, ...baseOpts, italics: true }));
-      }
-      last = m.index + tok.length;
-    }
-    if (last < text.length) {
-      runs.push(new TextRun({ text: text.slice(last), font: FONT, size: 24, ...baseOpts }));
-    }
+      if (last < line.length) pushRun(line.slice(last));
+      else if (lineIdx > 0 && firstInLine) pushRun('');
+    });
     if (!runs.length) runs.push(new TextRun({ text: '', font: FONT, size: 24, ...baseOpts }));
     return runs;
   };
 
   const children = [];
 
-// 1. KOP SURAT (Lebar pasti A4 = 9072 DXA agar rapi di WPS HP & Laptop)
-  const [leftLogo, rightLogo] = await Promise.all([
-    loadImageAsPng(cfg.logoLeftUrl, 68, 68),
-    loadImageAsPng(cfg.logoRightUrl, 68, 68)
-  ]);
+  // 1. KOP SURAT & PENGATURAN ORIENTASI (Potret = 9072 DXA, Lanskap = 14570 DXA)
+  const menuCfg = getMenuConfig(cfg.docType);
+  const isLandscape = (cfg.orientation || menuCfg.pageOrientation) === 'landscape';
+  const isLeftAlign = menuCfg.textAlign === 'left';
+  const isOfficialLetter = menuCfg.headerMode === 'official_letter';
+  const PAGE_W = isLandscape ? 14570 : 9072;
+  const sig = cfg.sig || getSignatureData(state.user, state.editor?.doc, menuCfg.rightSignerLabel);
+  const principalRunOpts = sig.principalNameDisplay.startsWith('_')
+    ? { bold: true }
+    : { bold: true, underline: {} };
+  const teacherRunOpts = sig.teacherNameDisplay.startsWith('_')
+    ? { bold: true }
+    : { bold: true, underline: {} };
 
-  const PAGE_W = 9072; // Lebar area cetak A4 (21cm - margin kiri/kanan 2.5cm)
-  const LOGO_W = 1400;
-  const TEXT_W = PAGE_W - (leftLogo ? LOGO_W : 0) - (rightLogo ? LOGO_W : 0);
+  if (menuCfg.headerMode !== 'clean') {
+    const [leftLogo, rightLogo] = await Promise.all([
+      loadImageAsPng(cfg.logoLeftUrl, 68, 68),
+      loadImageAsPng(cfg.logoRightUrl, 68, 68)
+    ]);
 
-  const kopColWidths = [];
-  const kopCells = [];
-  const kopCellBorders = { top: NO_BORDER, left: NO_BORDER, right: NO_BORDER, bottom: DOUBLE_BORDER };
+    const LOGO_W = 1400;
+    const TEXT_W = PAGE_W - (leftLogo ? LOGO_W : 0) - (rightLogo ? LOGO_W : 0);
 
-  if (leftLogo) {
-    kopColWidths.push(LOGO_W);
+    const kopColWidths = [];
+    const kopCells = [];
+    const kopCellBorders = { top: NO_BORDER, left: NO_BORDER, right: NO_BORDER, bottom: DOUBLE_BORDER };
+
+    if (leftLogo) {
+      kopColWidths.push(LOGO_W);
+      kopCells.push(new TableCell({
+        width: { size: LOGO_W, type: WidthType.DXA },
+        borders: kopCellBorders,
+        verticalAlign: VerticalAlign.CENTER,
+        margins: { top: 0, bottom: 100, left: 0, right: 60 },
+        children: [new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new ImageRun({ data: leftLogo.data, transformation: { width: leftLogo.width, height: leftLogo.height } })]
+        })]
+      }));
+    }
+
+    kopColWidths.push(TEXT_W);
     kopCells.push(new TableCell({
-      width: { size: LOGO_W, type: WidthType.DXA },
+      width: { size: TEXT_W, type: WidthType.DXA },
       borders: kopCellBorders,
       verticalAlign: VerticalAlign.CENTER,
-      margins: { top: 0, bottom: 100, left: 0, right: 60 },
-      children: [new Paragraph({
-        alignment: AlignmentType.CENTER,
-        children: [new ImageRun({ data: leftLogo.data, transformation: { width: leftLogo.width, height: leftLogo.height } })]
-      })]
+      margins: { top: 0, bottom: 100, left: 80, right: 80 },
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 40 },
+          children: [
+            new TextRun({ text: String(cfg.schoolRegion || '').toUpperCase(), font: FONT, size: 26, bold: true }),
+            new TextRun({ text: String(cfg.schoolName || '').toUpperCase(), font: FONT, size: 28, bold: true, break: 1 })
+          ]
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 0 },
+          children: [
+            new TextRun({ text: `Alamat : ${cfg.schoolAddress}`, font: FONT, size: 19 }),
+            new TextRun({ text: `Kontak : ${cfg.schoolPhone}, E-mail : ${cfg.userEmail}`, font: FONT, size: 19, break: 1 })
+          ]
+        })
+      ]
     }));
-  }
 
-  kopColWidths.push(TEXT_W);
-  kopCells.push(new TableCell({
-    width: { size: TEXT_W, type: WidthType.DXA },
-    borders: kopCellBorders,
-    verticalAlign: VerticalAlign.CENTER,
-    margins: { top: 0, bottom: 100, left: 80, right: 80 },
-    children: [
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 40 },
-        children: [
-          new TextRun({ text: String(cfg.schoolRegion || '').toUpperCase(), font: FONT, size: 26, bold: true }),
-          new TextRun({ text: String(cfg.schoolName || '').toUpperCase(), font: FONT, size: 28, bold: true, break: 1 })
-        ]
-      }),
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 0 },
-        children: [
-          new TextRun({ text: `Alamat : ${cfg.schoolAddress}`, font: FONT, size: 19 }),
-          new TextRun({ text: `Kontak : ${cfg.schoolPhone}, E-mail : ${cfg.userEmail}`, font: FONT, size: 19, break: 1 })
-        ]
-      })
-    ]
-  }));
+    if (rightLogo) {
+      kopColWidths.push(LOGO_W);
+      kopCells.push(new TableCell({
+        width: { size: LOGO_W, type: WidthType.DXA },
+        borders: kopCellBorders,
+        verticalAlign: VerticalAlign.CENTER,
+        margins: { top: 0, bottom: 100, left: 60, right: 0 },
+        children: [new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new ImageRun({ data: rightLogo.data, transformation: { width: rightLogo.width, height: rightLogo.height } })]
+        })]
+      }));
+    }
 
-  if (rightLogo) {
-    kopColWidths.push(LOGO_W);
-    kopCells.push(new TableCell({
-      width: { size: LOGO_W, type: WidthType.DXA },
-      borders: kopCellBorders,
-      verticalAlign: VerticalAlign.CENTER,
-      margins: { top: 0, bottom: 100, left: 60, right: 0 },
-      children: [new Paragraph({
-        alignment: AlignmentType.CENTER,
-        children: [new ImageRun({ data: rightLogo.data, transformation: { width: rightLogo.width, height: rightLogo.height } })]
-      })]
+    children.push(new Table({
+      width: { size: PAGE_W, type: WidthType.DXA },
+      columnWidths: kopColWidths,
+      borders: NO_BORDERS,
+      rows: [new TableRow({ cantSplit: true, children: kopCells })]
     }));
+
+    children.push(new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }));
   }
-
-  children.push(new Table({
-    width: { size: PAGE_W, type: WidthType.DXA },
-    columnWidths: kopColWidths,
-    borders: NO_BORDERS,
-    rows: [new TableRow({ cantSplit: true, children: kopCells })]
-  }));
-
-  children.push(new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }));
 
   // 2. JUDUL & KOTAK BIODATA UJIAN / HEADER DOKUMEN
   if (cfg.isExamDoc) {
@@ -3509,26 +3402,28 @@ async function buildNativeDocx(cfg) {
     }));
     children.push(new Paragraph({ spacing: { after: 140 }, children: [] }));
 
-  } else {
+  } else if (menuCfg.headerMode !== 'official_letter') {
+    const cleanDocTitle = String(cfg.docTitle || '').replace(/^Draf\s+/i, '').trim();
     children.push(new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 60 },
-      children: [new TextRun({ text: String(cfg.docTitle || '').toUpperCase(), font: FONT, size: 28, bold: true })]
-    }));
-    children.push(new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 200 },
-      children: [new TextRun({ text: 'DRAF UNTUK DITINJAU GURU', font: FONT, size: 20, color: '555555' })]
+      spacing: { after: 180 },
+      children: [new TextRun({ text: cleanDocTitle.toUpperCase(), font: FONT, size: 28, bold: true })]
     }));
   }
 
   // 3. EKSTRAK & KONVERSI SEMUA <svg> KE PNG BYTES
   const svgBlocks = [];
-  const normalizedText = String(cfg.rawText || '')
+  const normalizedText = stripExamMetaPreamble(cfg.rawText, cfg.isExamDoc)
     .replace(/```(?:svg|xml|html)?\s*(<svg[\s\S]*?<\/svg>)\s*```/gi, '$1')
-    .replace(/<svg[\s\S]*?<\/svg>/gi, (match) => {
+    .replace(/[ \t]*\n?[ \t]*<svg[\s\S]*?<\/svg>[ \t]*\n?[ \t]*/gi, (fullMatch, offset, fullStr) => {
+      const svgOnly = fullMatch.match(/<svg[\s\S]*?<\/svg>/i)[0];
       const idx = svgBlocks.length;
-      svgBlocks.push(match);
+      svgBlocks.push(svgOnly);
+      const prevLineStart = fullStr.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+      const prevText = fullStr.slice(prevLineStart, offset).trim();
+      if (prevText.startsWith('|') && !prevText.endsWith('|')) {
+        return ` [[SVG_INLINE_${idx}]] `;
+      }
       return `\n[[SVG_BLOCK_${idx}]]\n`;
     });
 
@@ -3547,15 +3442,29 @@ async function buildNativeDocx(cfg) {
   const rows = normalizedText.split('\n');
   let tableBuffer = [];
   let kvBuffer = [];
+  let letterMetaBuffer = [];
   let skipSignatureLines = false;
   let forcePageBreak = false;
   let contentCounter = 0;
 
-const flushTable = () => {
+  const flushTable = () => {
     if (!tableBuffer.length) return;
     const colCount = Math.max(1, tableBuffer[0].length);
-    const colW = Math.floor(PAGE_W / colCount);
-    const colWidths = Array(colCount).fill(colW);
+    const getColWidth = (headerText) => {
+      const h = String(headerText || '').replace(/[\*\_\s\.]/g, '').toLowerCase();
+      if (h === 'no' || h === 'nomor' || h === 'nosoal') return 560;
+      if (h === 'jp' || h === 'alokasijp' || h === 'jam' || h === 'semester' || h === 'skor' || h === 'bobot' || h === 'nilai' || h === 'level' || h === 'levelkognitif' || h === 'ya' || h === 'tidak' || h === 's' || h === 'i' || h === 'a' || h === 'l/p') return 820;
+      return 0;
+    };
+    const fixedWidths = colCount >= 3 ? tableBuffer[0].map(getColWidth) : Array(colCount).fill(0);
+    const usedFixed = fixedWidths.reduce((a, b) => a + b, 0);
+    const flexCount = fixedWidths.filter(w => w === 0).length;
+    const colWidths = (flexCount > 0 && usedFixed < PAGE_W - 1500)
+      ? fixedWidths.map(w => w || Math.floor((PAGE_W - usedFixed) / flexCount))
+      : Array(colCount).fill(Math.floor(PAGE_W / colCount));
+
+    const cellFontSize = colCount >= 6 ? (isLandscape ? 20 : 18) : 21;
+    const cellSideMargin = colCount >= 6 ? 55 : 80;
 
     const docRows = tableBuffer.map((cells, rIdx) => {
       const padded = [...cells];
@@ -3564,16 +3473,36 @@ const flushTable = () => {
       return new TableRow({
         cantSplit: true,
         tableHeader: isHead,
-        children: padded.slice(0, colCount).map(c => new TableCell({
-          width: { size: colW, type: WidthType.DXA },
+        children: padded.slice(0, colCount).map((c, cIdx) => new TableCell({
+          width: { size: colWidths[cIdx], type: WidthType.DXA },
           shading: isHead ? { type: ShadingType.CLEAR, fill: 'F2F2F2' } : undefined,
           verticalAlign: isHead ? VerticalAlign.CENTER : VerticalAlign.TOP,
-          margins: { top: 80, bottom: 80, left: 100, right: 100 },
-          children: [new Paragraph({
-            alignment: isHead ? AlignmentType.CENTER : AlignmentType.LEFT,
-            spacing: { after: 0 },
-            children: parseInlineRuns(cleanMathText(c), { size: 22, bold: isHead })
-          })]
+          margins: { top: 70, bottom: 70, left: cellSideMargin, right: cellSideMargin },
+          children: (() => {
+            const cellParts = String(c || '').split(/(\[\[SVG_INLINE_\d+\]\])/g).filter(p => p.trim() !== '');
+            if (!cellParts.length) return [new Paragraph({ spacing: { after: 0 }, children: [] })];
+            return cellParts.map(part => {
+              const sm = part.match(/^\[\[SVG_INLINE_(\d+)\]\]$/);
+              if (sm) {
+                const imgObj = svgImages[Number(sm[1])];
+                if (imgObj) {
+                  const maxCellW = Math.max(90, Math.floor(colWidths[cIdx] / 18));
+                  const s = Math.min(1, maxCellW / imgObj.width);
+                  return new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    spacing: { before: 40, after: 40 },
+                    children: [new ImageRun({ data: imgObj.data, transformation: { width: Math.round(imgObj.width * s), height: Math.round(imgObj.height * s) } })]
+                  });
+                }
+                return new Paragraph({ spacing: { after: 0 }, children: [] });
+              }
+              return new Paragraph({
+                alignment: (isHead || fixedWidths[cIdx] > 0) ? AlignmentType.CENTER : AlignmentType.LEFT,
+                spacing: { after: 0 },
+                children: parseInlineRuns(cleanMathText(part), { size: cellFontSize, bold: isHead })
+              });
+            });
+          })()
         }))
       });
     });
@@ -3588,9 +3517,9 @@ const flushTable = () => {
     tableBuffer = [];
   };
 
-const flushKv = () => {
+  const flushKv = () => {
     if (!kvBuffer.length) return;
-    const kW = 2400;
+    const kW = isLandscape ? 3000 : 2400;
     const cW = 360;
     const vW = PAGE_W - kW - cW;
     const kvRows = kvBuffer.map(([k, v]) => new TableRow({
@@ -3611,6 +3540,38 @@ const flushKv = () => {
     kvBuffer = [];
   };
 
+  const flushLetterMeta = () => {
+    if (!letterMetaBuffer.length) return;
+    if (letterMetaBuffer.length === 1 && /^nomor$/i.test(letterMetaBuffer[0][0])) {
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 160 },
+        children: [new TextRun({ text: `${letterMetaBuffer[0][0]}: `, font: FONT, size: 24 }), ...parseInlineRuns(letterMetaBuffer[0][1])]
+      }));
+      letterMetaBuffer = [];
+      return;
+    }
+    const kW = 1500;
+    const cW = 300;
+    const vW = PAGE_W - kW - cW;
+    const metaRows = letterMetaBuffer.map(([k, v]) => new TableRow({
+      cantSplit: true,
+      children: [
+        new TableCell({ width: { size: kW, type: WidthType.DXA }, borders: NO_BORDERS, margins: { top: 20, bottom: 20, left: 0, right: 40 }, children: [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: k, font: FONT, size: 24 })] })] }),
+        new TableCell({ width: { size: cW, type: WidthType.DXA }, borders: NO_BORDERS, margins: { top: 20, bottom: 20, left: 0, right: 0 }, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: ':', font: FONT, size: 24 })] })] }),
+        new TableCell({ width: { size: vW, type: WidthType.DXA }, borders: NO_BORDERS, margins: { top: 20, bottom: 20, left: 40, right: 0 }, children: [new Paragraph({ alignment: AlignmentType.LEFT, spacing: { after: 0 }, children: parseInlineRuns(v) })] })
+      ]
+    }));
+    children.push(new Table({
+      width: { size: PAGE_W, type: WidthType.DXA },
+      columnWidths: [kW, cW, vW],
+      borders: NO_BORDERS,
+      rows: metaRows
+    }));
+    children.push(new Paragraph({ spacing: { after: 140 }, children: [] }));
+    letterMetaBuffer = [];
+  };
+
   for (let i = 0; i < rows.length; i++) {
     const tRow = rows[i].trim();
 
@@ -3618,6 +3579,7 @@ const flushKv = () => {
     if (svgPh) {
       flushTable();
       flushKv();
+      flushLetterMeta();
       const imgObj = svgImages[Number(svgPh[1])];
       if (imgObj) {
         children.push(new Paragraph({
@@ -3637,6 +3599,7 @@ const flushKv = () => {
     if (mdImg) {
       flushTable();
       flushKv();
+      flushLetterMeta();
       const imgObj = await loadImageAsPng(mdImg[2].replace(/&amp;/g, '&'), 380, 240);
       if (imgObj) {
         children.push(new Paragraph({
@@ -3656,24 +3619,58 @@ const flushKv = () => {
       continue;
     }
 
-    const cleanTextForMatch = tRow.replace(/[\*\_]/g, '').trim();
+    const cleanTextForMatch = tRow.replace(/^[#>\s]+/, '').replace(/[\*\_]/g, '').trim();
 
     if (skipSignatureLines) {
-      if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
+      if (/^(tembusan|lembar konfirmasi|catatan|lampiran)\b/i.test(cleanTextForMatch)) {
+        skipSignatureLines = false;
+      } else if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|Koordinator|Pembina|Notulis|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
         continue;
       } else {
         skipSignatureLines = false;
       }
     }
 
-    if (cleanTextForMatch.match(/^Mengetahui,?/i)) {
+    if (menuCfg.signatureMode === 'principal_only' && /^(Kepala Sekolah|Mengetahui),?\s*$/i.test(cleanTextForMatch)) {
       flushTable();
       flushKv();
+      flushLetterMeta();
+      skipSignatureLines = true;
+      contentCounter++;
+
+      const sigW = Math.floor(PAGE_W / 2);
+      children.push(new Table({
+        width: { size: PAGE_W, type: WidthType.DXA },
+        columnWidths: [sigW, sigW],
+        borders: NO_BORDERS,
+        rows: [new TableRow({
+          cantSplit: true,
+          children: [
+            new TableCell({ width: { size: sigW, type: WidthType.DXA }, borders: NO_BORDERS, children: [new Paragraph({ children: [] })] }),
+            new TableCell({
+              width: { size: sigW, type: WidthType.DXA },
+              borders: NO_BORDERS,
+              children: [
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 0 }, children: [new TextRun({ text: sig.dateLine, font: FONT, size: 24 }), new TextRun({ text: 'Kepala Sekolah', font: FONT, size: 24, break: 1 })] }),
+                new Paragraph({ spacing: { before: 600, after: 0 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: sig.principalNameDisplay, font: FONT, size: 24, ...principalRunOpts })] }),
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: sig.principalNipLine, font: FONT, size: 24 })] })
+              ]
+            })
+          ]
+        })]
+      }));
+      continue;
+    }
+
+    if (menuCfg.signatureMode !== 'none' && cleanTextForMatch.match(/^Mengetahui,?/i)) {
+      flushTable();
+      flushKv();
+      flushLetterMeta();
       skipSignatureLines = true;
       forcePageBreak = true;
       contentCounter++;
 
-const sigW = Math.floor(PAGE_W / 2);
+      const sigW = Math.floor(PAGE_W / 2);
       children.push(new Table({
         width: { size: PAGE_W, type: WidthType.DXA },
         columnWidths: [sigW, sigW],
@@ -3686,17 +3683,17 @@ const sigW = Math.floor(PAGE_W / 2);
               borders: NO_BORDERS,
               children: [
                 new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 0 }, children: [new TextRun({ text: 'Mengetahui,', font: FONT, size: 24 }), new TextRun({ text: 'Kepala Sekolah', font: FONT, size: 24, break: 1 })] }),
-                new Paragraph({ spacing: { before: 600, after: 0 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: '______________________________', font: FONT, size: 24, bold: true })] }),
-                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: 'NIP. ........................................', font: FONT, size: 24 })] })
+                new Paragraph({ spacing: { before: 600, after: 0 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: sig.principalNameDisplay, font: FONT, size: 24, ...principalRunOpts })] }),
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: sig.principalNipLine, font: FONT, size: 24 })] })
               ]
             }),
             new TableCell({
               width: { size: sigW, type: WidthType.DXA },
               borders: NO_BORDERS,
               children: [
-                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 0 }, children: [new TextRun({ text: '......................., ..............................', font: FONT, size: 24 }), new TextRun({ text: 'Guru Mata Pelajaran', font: FONT, size: 24, break: 1 })] }),
-                new Paragraph({ spacing: { before: 600, after: 0 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: cfg.userName, font: FONT, size: 24, bold: true, underline: {} })] }),
-                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: 'NIP. ........................................', font: FONT, size: 24 })] })
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 240, after: 0 }, children: [new TextRun({ text: sig.dateLine, font: FONT, size: 24 }), new TextRun({ text: sig.rightRole, font: FONT, size: 24, break: 1 })] }),
+                new Paragraph({ spacing: { before: 600, after: 0 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: sig.teacherNameDisplay, font: FONT, size: 24, ...teacherRunOpts })] }),
+                new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: sig.teacherNipLine, font: FONT, size: 24 })] })
               ]
             })
           ]
@@ -3708,7 +3705,8 @@ const sigW = Math.floor(PAGE_W / 2);
     // Tabel Markdown
     if (tRow.startsWith('|') && tRow.endsWith('|')) {
       flushKv();
-      if (tRow.match(/^\|[\s\-\:]+\|/)) continue;
+      flushLetterMeta();
+      if (tRow.match(/^\|(?=[^|]*-)[\s\-\:\|]+\|$/)) continue;
       let cells = tRow.split('|');
       if (cells.length > 0 && cells[0].trim() === '') cells.shift();
       if (cells.length > 0 && cells[cells.length - 1].trim() === '') cells.pop();
@@ -3722,9 +3720,24 @@ const sigW = Math.floor(PAGE_W / 2);
     let cleanRow = cleanMathText(tRow.replace(/^([#>\s]+)/g, '').trim());
     cleanRow = cleanRow.replace(/^([0-9]+\.|[a-z][\.\)]|\-|\*)\s*>\s*/i, '$1 ');
 
+    // Blok Kepala Surat Dinas (Nomor / Lampiran / Hal tanpa bullet)
+    if (isOfficialLetter && !cleanRow.includes('|')) {
+      const letterMetaMatch = cleanRow.match(/^(?:[\-\*\u2022]\s*)?(?:\*\*)?(Nomor|Lampiran|Hal|Perihal|Sifat)(?:\*\*)?\s*:\s*(.*)$/i);
+      if (letterMetaMatch) {
+        flushKv();
+        letterMetaBuffer.push([letterMetaMatch[1].trim(), letterMetaMatch[2].trim()]);
+        contentCounter++;
+        continue;
+      } else {
+        flushLetterMeta();
+      }
+    } else {
+      flushLetterMeta();
+    }
+
     // Kotak Key-Value (- **Key** : Value)
     const kvMatch = cleanRow.match(/^[\-\*\>]\s*(?:>\s*)?(?:\*\*)?([^:\*]{2,50})(?:\*\*)?\s*:\s*(.+)$/i);
-    if (kvMatch && !cleanRow.includes('|')) {
+    if (kvMatch && !cleanRow.includes('|') && IDENTITY_KEY_RE.test(kvMatch[1].trim())) {
       kvBuffer.push([kvMatch[1].trim(), kvMatch[2].trim()]);
       contentCounter++;
       continue;
@@ -3747,7 +3760,10 @@ const sigW = Math.floor(PAGE_W / 2);
         } else break;
       }
 
-const mCols = [3450, 360, 1812, 360, 3090];
+      const mLeft = Math.floor(PAGE_W * 0.38);
+      const mGap = Math.floor(PAGE_W * 0.20);
+      const mRight = PAGE_W - mLeft - mGap - 720;
+      const mCols = [mLeft, 360, mGap, 360, mRight];
       children.push(new Table({
         width: { size: PAGE_W, type: WidthType.DXA },
         columnWidths: mCols,
@@ -3770,7 +3786,7 @@ const mCols = [3450, 360, 1812, 360, 3090];
       continue;
     }
 
-// Pilihan Ganda (A., B., C., D., E.)
+    // Pilihan Ganda (A., B., C., D., E.)
     const mcStart = cleanRow.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
     if (mcStart && mcStart[1].toUpperCase() === 'A') {
       const mcItems = [{ label: 'A.', text: mcStart[2].trim() }];
@@ -3833,8 +3849,8 @@ const mCols = [3450, 360, 1812, 360, 3090];
     // Heading, List, Arab, dan Paragraf biasa
     const listMatch = cleanRow.match(/^([0-9]+\. |[a-z][\.\)] |\- |\* )/i);
     const cleanUpper = cleanTextForMatch.toUpperCase();
-    let isHeading = cleanTextForMatch.match(/^([A-Z]|[IVX]+)\.\s+/) || cleanUpper.match(/^(LAMPIRAN|ASESMEN|RUBRIK|KISI-KISI|LEMBAR KERJA)/);
-    const isMandatoryNewPage = forcePageBreak || (cleanUpper.includes('KUNCI JAWABAN') && !cleanUpper.includes(':')) || cleanUpper.includes('LEMBAR OBSERVASI') || cleanUpper.includes('RUBRIK') || cleanUpper.includes('KISI-KISI') || cleanUpper.includes('LAMPIRAN');
+    let isHeading = cleanTextForMatch.match(/^([A-Z]|[IVX]+)\.\s+/) || cleanUpper.match(/^(BAGIAN\s+[A-D]|PETUNJUK PENGERJAAN|KUNCI JAWABAN|PEDOMAN PENSKORAN|PANDUAN PEMETAAN|LAMPIRAN|ASESMEN|RUBRIK|KISI-KISI|LEMBAR KERJA|LEMBAR KONFIRMASI)/);
+    const isMandatoryNewPage = forcePageBreak || IS_KUNCI_HEADING_RE.test(cleanUpper) || /^([A-Z]|[IVX]+)\.\s+LAMPIRAN\b|^LAMPIRAN\b/.test(cleanUpper);
 
     if (isMandatoryNewPage && cleanTextForMatch.length < 120) isHeading = true;
 
@@ -3853,7 +3869,7 @@ const mCols = [3450, 360, 1812, 360, 3090];
       if (marker === '-' || marker === '*') marker = '•';
       const listText = cleanRow.substring(listMatch[0].length).trim().replace(/^>\s*/, '');
       children.push(new Paragraph({
-        alignment: AlignmentType.JUSTIFIED,
+        alignment: isLeftAlign ? AlignmentType.LEFT : AlignmentType.JUSTIFIED,
         indent: { left: 420, hanging: 420 },
         keepNext: true,
         spacing: { after: 60, line: 276 },
@@ -3861,7 +3877,7 @@ const mCols = [3450, 360, 1812, 360, 3090];
       }));
       contentCounter++;
     } else if (cleanRow === '') {
-      children.push(new Paragraph({ spacing: { after: 80 }, children: [] }));
+      children.push(new Paragraph({ spacing: { after: isLeftAlign ? 120 : 80 }, children: [] }));
     } else {
       const hasArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanRow);
       if (hasArabic) {
@@ -3872,10 +3888,12 @@ const mCols = [3450, 360, 1812, 360, 3090];
           children: parseInlineRuns(cleanRow, { font: 'Traditional Arabic', size: 32 })
         }));
       } else {
-        const isAllCaps = cleanRow === cleanRow.toUpperCase() && /[A-Z]/.test(cleanRow);
+        const isLetterSalutation = isOfficialLetter && /^(Yth\.|Kepada\s+Yth\.|di\s+Tempat|Dengan\s+hormat|Assalamu|Wassalamu|Hormat\s+kami|Tembusan\s*:)/i.test(cleanRow);
+        const isAllCaps = !isLeftAlign && cleanRow === cleanRow.toUpperCase() && /[A-Z]/.test(cleanRow) && cleanRow.length < 90;
+        const pAlign = isAllCaps ? AlignmentType.CENTER : ((isLeftAlign || isLetterSalutation) ? AlignmentType.LEFT : AlignmentType.JUSTIFIED);
         children.push(new Paragraph({
-          alignment: isAllCaps ? AlignmentType.CENTER : AlignmentType.JUSTIFIED,
-          spacing: { before: isAllCaps ? 140 : 0, after: isAllCaps ? 120 : 80, line: 276 },
+          alignment: pAlign,
+          spacing: { before: isAllCaps ? 140 : 0, after: isAllCaps ? 120 : (isLeftAlign ? 40 : (isLetterSalutation ? 40 : 80)), line: 276 },
           children: parseInlineRuns(cleanRow, isAllCaps ? { bold: true } : {})
         }));
       }
@@ -3885,13 +3903,18 @@ const mCols = [3450, 360, 1812, 360, 3090];
 
   flushTable();
   flushKv();
+  flushLetterMeta();
 
   const doc = new Document({
     sections: [{
       properties: {
         page: {
-          size: { width: 11906, height: 16838 }, // A4
-          margin: { top: 1134, right: 1417, bottom: 1417, left: 1417 }
+          size: isLandscape
+            ? { width: 11906, height: 16838, orientation: PageOrientation.LANDSCAPE }
+            : { width: 11906, height: 16838 },
+          margin: isLandscape
+            ? { top: 1134, right: 1134, bottom: 1134, left: 1134 }
+            : { top: 1134, right: 1417, bottom: 1417, left: 1417 }
         }
       },
       children
@@ -3993,11 +4016,11 @@ async function exportDocument(format) {
 
     let logoLeftUrl = '';
     if (state.user.logoLeft === '') {
-        logoLeftUrl = ''; 
+      logoLeftUrl = ''; 
     } else if (state.user.logoLeft) {
-        logoLeftUrl = state.user.logoLeft; 
+      logoLeftUrl = state.user.logoLeft; 
     } else {
-        logoLeftUrl = finalLogo; 
+      logoLeftUrl = finalLogo; 
     }
     
     const logoRightUrl = state.user.logoRight || '';
@@ -4006,8 +4029,7 @@ async function exportDocument(format) {
     let logoLeftHtml = '';
     let logoRightHtml = '';
 
-   
-   const isPdf = format === 'pdf';
+    const isPdf = format === 'pdf';
     const tdBorder = isPdf
       ? 'border: none;'
       : 'border: none; border-bottom: 4.5pt double black; mso-border-bottom-alt: thick-thin-small-gap black 4.5pt;';
@@ -4033,19 +4055,26 @@ async function exportDocument(format) {
       ? `<div style="border-top: 3pt solid black; border-bottom: 1pt solid black; height: 2px; margin: 2px 0 16pt 0;"></div>`
       : '';
 
-    const isExamDoc = ['bank_soal', 'asesmen_sumatif', 'asesmen_formatif', 'asesmen_diagnostik', 'lkpd'].includes(state.editor.doc.type);
+    const docMeta = state.editor.doc || {};
+    const menuCfg = getMenuConfig(docMeta.type);
+    const orientation = getActiveOrientation(docMeta);
+    const isLandscape = orientation === 'landscape';
+    const isLeftAlign = menuCfg.textAlign === 'left';
+    const isOfficialLetter = menuCfg.headerMode === 'official_letter';
+    const isExamDoc = menuCfg.headerMode === 'student_sheet';
+    const sig = getSignatureData(state.user, docMeta, menuCfg.rightSignerLabel);
     const cleanExamTitle = docTitle.replace(/^Draf\s+/i, '').trim();
 
-   const docMeta = state.editor.doc || {};
     const kelasMatch = rawText.match(/(?:Kelas\s*\/\s*Fase|Fase\s*\/\s*Kelas|Kelas|Fase)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
     const mapelMatch = rawText.match(/(?:Mata Pelajaran|Mapel)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
     const waktuMatch = rawText.match(/(?:Alokasi Waktu|Waktu)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
 
     const kelasText = docMeta.level ? escapeHTML(docMeta.level) : (kelasMatch ? escapeHTML(kelasMatch[1].trim()) : '........................................');
     const mapelText = docMeta.subject ? escapeHTML(docMeta.subject) : (mapelMatch ? escapeHTML(mapelMatch[1].trim()) : '........................................');
-    const waktuText = docMeta.duration ? escapeHTML(docMeta.duration) : (waktuMatch ? escapeHTML(waktuMatch[1].trim()) : '............ Menit');
-	
-	const tanggalText = docMeta.doc_date ? escapeHTML(docMeta.doc_date) : '........................................';
+    const rawWaktuVal = docMeta.duration ? String(docMeta.duration).trim() : (waktuMatch ? waktuMatch[1].trim() : '');
+    const waktuClean = rawWaktuVal ? (/^\d+$/.test(rawWaktuVal) ? `${rawWaktuVal} Menit` : rawWaktuVal) : '............ Menit';
+    const waktuText = escapeHTML(waktuClean);
+    const tanggalText = docMeta.doc_date ? escapeHTML(docMeta.doc_date) : '........................................';
 
     const examHeaderBlock = isExamDoc ? `
       <div align="center" style="text-align: center !important; margin-bottom: 12px;">
@@ -4079,7 +4108,7 @@ async function exportDocument(format) {
           </td>
           <td width="50%" style="width: 50%; border: 1pt solid black; padding: 6px 8px; vertical-align: top;">
             <table width="100%" border="0" cellspacing="0" cellpadding="2" style="width: 100%; border: none; border-collapse: collapse; margin: 0;">
-             <tr>
+              <tr>
                 <td width="38%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap;">Hari / Tanggal</td>
                 <td width="4%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">:</td>
                 <td width="58%" style="border: none; padding: 2px 0; font-size: 11pt; font-family: 'Times New Roman', Times, serif;">${tanggalText}</td>
@@ -4098,14 +4127,13 @@ async function exportDocument(format) {
           </td>
         </tr>
       </table>
-    ` : `
-      <div align="center" style="text-align: center !important; margin-bottom: 20px;">
-        <h2 align="center" style="margin: 0 0 5px 0; font-size: 14pt; font-family: 'Times New Roman', Times, serif; text-transform: uppercase; font-weight: bold; text-align: center !important;">${escapeHTML(docTitle)}</h2>
-        <p align="center" style="text-align: center !important; font-size: 10pt; font-family: 'Times New Roman', Times, serif; color: #555; text-transform: uppercase; margin: 0;">DRAF UNTUK DITINJAU GURU</p>
+    ` : (isOfficialLetter ? '' : `
+      <div align="center" style="text-align: center !important; margin-bottom: 18px;">
+        <h2 align="center" style="margin: 0; font-size: 14pt; font-family: 'Times New Roman', Times, serif; text-transform: uppercase; font-weight: bold; text-align: center !important;">${escapeHTML(cleanExamTitle)}</h2>
       </div>
-    `;
-	
-	const kopSurat = `
+    `);
+
+    const kopSurat = menuCfg.headerMode === 'clean' ? examHeaderBlock : `
       <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; margin-top: 0; margin-bottom: ${isPdf ? '0' : '16pt'}; border-collapse: collapse; border: none;">
         <tr>
           ${logoLeftHtml}
@@ -4119,20 +4147,24 @@ async function exportDocument(format) {
       ${pdfKopLine}
       ${examHeaderBlock}
     `;
-	
-	
-	
-	// Ekstrak semua blok <svg>...</svg> agar tidak terpotong atau rusak oleh escapeHTML
+
+    // Ekstrak semua blok <svg>...</svg> tanpa memecah baris tabel Markdown
     const svgBlocks = [];
-    const normalizedText = rawText
+    const normalizedText = stripExamMetaPreamble(rawText, isExamDoc)
       .replace(/```(?:svg|xml|html)?\s*(<svg[\s\S]*?<\/svg>)\s*```/gi, '$1')
-      .replace(/<svg[\s\S]*?<\/svg>/gi, (match) => {
+      .replace(/[ \t]*\n?[ \t]*<svg[\s\S]*?<\/svg>[ \t]*\n?[ \t]*/gi, (fullMatch, offset, fullStr) => {
+        const svgOnly = fullMatch.match(/<svg[\s\S]*?<\/svg>/i)[0];
         const idx = svgBlocks.length;
-        svgBlocks.push(match);
+        svgBlocks.push(svgOnly);
+        const prevLineStart = fullStr.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+        const prevText = fullStr.slice(prevLineStart, offset).trim();
+        if (prevText.startsWith('|') && !prevText.endsWith('|')) {
+          return ` [[SVG_INLINE_${idx}]] `;
+        }
         return `\n[[SVG_BLOCK_${idx}]]\n`;
       });
 
-    // Untuk ekspor MS Word, ubah semua SVG menjadi gambar PNG Base64 agar tampil sempurna
+    // Untuk ekspor MS Word fallback, ubah semua SVG menjadi gambar PNG Base64
     const svgRendered = await Promise.all(svgBlocks.map(async (svgCode) => {
       if (format === 'docx' || format === 'doc') {
         const png = await svgToPngDataUrl(svgCode);
@@ -4144,57 +4176,117 @@ async function exportDocument(format) {
     }));
 
     const rows = normalizedText.split('\n');
-	
     let htmlRows = [];
     let inTable = false;
     let isHeaderRow = true;
     let expectedCols = 0; 
+    let pdfColSpecs = [];
     let skipSignatureLines = false;
-    let inKvTable = false; 
+    let inKvTable = false;
+    let letterMetaRows = [];
     let forcePageBreak = false; 
     let contentCounter = 0; 
 
-    // Helper untuk merender Markdown secara seragam termasuk Gambar di semua elemen
     const formatMarkdown = (text) => {
       return text
+        .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
         .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
         .replace(/\*(.*?)\*/g, '<i>$1</i>')
+        .replace(/\[\[SVG_INLINE_(\d+)\]\]/g, (_, idx) => svgRendered[Number(idx)] || '')
         .replace(/!\[(.*?)\]\((.*?)\)/g, (match, alt, src) => {
-           return `<br><span style="display:block; text-align:center; margin:16px 0; page-break-inside:avoid;"><img src="${src.replace(/&amp;/g, '&')}" alt="${alt}" style="max-width:100%; max-height:280px; border:1px solid #ddd; padding:4px; border-radius:6px; background:#fff;"><br><span style="font-size:10pt; font-style:italic; color:#555;">Gambar: ${alt}</span></span>`;
+          return `<br><span style="display:block; text-align:center; margin:16px 0; page-break-inside:avoid;"><img src="${src.replace(/&amp;/g, '&')}" alt="${alt}" style="max-width:100%; max-height:280px; border:1px solid #ddd; padding:4px; border-radius:6px; background:#fff;"><br><span style="font-size:10pt; font-style:italic; color:#555;">Gambar: ${alt}</span></span>`;
         });
+    };
+
+    const flushLetterMetaHtml = () => {
+      if (!letterMetaRows.length) return;
+      if (letterMetaRows.length === 1 && /^nomor$/i.test(letterMetaRows[0][0])) {
+        htmlRows.push(`<div style="margin-top: -6px; margin-bottom: 14px; text-align: center; font-size: 12pt; font-family: 'Times New Roman', Times, serif;">${escapeHTML(letterMetaRows[0][0])}: ${formatMarkdown(escapeHTML(letterMetaRows[0][1]))}</div>`);
+        letterMetaRows = [];
+        return;
+      }
+      htmlRows.push(`
+        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border: none !important; border-collapse: collapse; margin-top: 4px; margin-bottom: 14px;">
+          ${letterMetaRows.map(([k, v]) => `
+            <tr>
+              <td width="16%" style="width: 16%; padding: 2px 4px 2px 0; border: none !important; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top;">${escapeHTML(k)}</td>
+              <td width="3%" style="width: 3%; padding: 2px 0; border: none !important; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top; text-align: center;">:</td>
+              <td width="81%" style="width: 81%; padding: 2px 0 2px 4px; border: none !important; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top; text-align: left;">${formatMarkdown(escapeHTML(v))}</td>
+            </tr>`).join('')}
+        </table>
+      `);
+      letterMetaRows = [];
     };
 
     for (let i = 0; i < rows.length; i++) {
       let row = rows[i];
       let tRow = row.trim();
-	  
-	  
-	  const svgPlaceholder = tRow.match(/^\[\[SVG_BLOCK_(\d+)\]\]$/);
+
+      const svgPlaceholder = tRow.match(/^\[\[SVG_BLOCK_(\d+)\]\]$/);
       if (svgPlaceholder) {
         if (inTable) { htmlRows.push('</tbody></table>'); inTable = false; isHeaderRow = true; }
         if (inKvTable) { htmlRows.push('</table></td></tr></table>'); inKvTable = false; }
+        flushLetterMetaHtml();
         htmlRows.push(svgRendered[Number(svgPlaceholder[1])] || '');
         contentCounter++;
         continue;
       }
-      
-     if (tRow === '---' || tRow === '***' || tRow === '___' || tRow === '$$') continue;
 
-      let cleanTextForMatch = tRow.replace(/[\*\_]/g, '').trim();
+      if (tRow === '---' || tRow === '***' || tRow === '___' || tRow === '$$') continue;
+
+      let cleanTextForMatch = tRow.replace(/^[#>\s]+/, '').replace(/[\*\_]/g, '').trim();
 
       if (skipSignatureLines) {
-       if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
+        if (/^(tembusan|lembar konfirmasi|catatan|lampiran)\b/i.test(cleanTextForMatch)) {
+          skipSignatureLines = false;
+        } else if (cleanTextForMatch.match(/Kepala|NIP|Guru|Pelajaran|Tata Usaha|Dibuat oleh|Disusun oleh|Penyusun|Tanda Tangan|Sekretaris|Ketua|Panitia|Koordinator|Pembina|Notulis|____|\.\.\.\.|\[Nama|\(|wali\s+kelas/i) || cleanTextForMatch.match(/^[\W_]+$/) || cleanTextForMatch === '') {
           continue; 
         } else {
           skipSignatureLines = false; 
         }
       }
 
-      if (cleanTextForMatch.match(/^Mengetahui,?/i)) {
+      if (menuCfg.signatureMode === 'principal_only' && /^(Kepala Sekolah|Mengetahui),?\s*$/i.test(cleanTextForMatch)) {
+        if (inTable) { htmlRows.push('</tbody></table>'); inTable = false; isHeaderRow = true; }
+        if (inKvTable) { htmlRows.push('</table></td></tr></table>'); inKvTable = false; }
+        flushLetterMetaHtml();
+        skipSignatureLines = true;
+        contentCounter++;
+
+        htmlRows.push(`
+          <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border: none !important; margin-top: 30px; margin-bottom: 20px; border-collapse: collapse; page-break-inside: avoid;">
+            <tr>
+              <td width="50%" style="width: 50%; border: none !important;">&nbsp;</td>
+              <td width="50%" style="width: 50%; text-align: center; border: none !important; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: bottom; line-height: 1.15; padding-left: 20px;">
+                ${escapeHTML(sig.dateLine)}<br>
+                Kepala Sekolah
+                <div style="height: 70px;"></div>
+                <table align="center" width="240" border="0" cellspacing="0" cellpadding="0" style="width: 240px !important; border-collapse: collapse; margin: 0 auto; border: none !important;">
+                  <tr>
+                    <td style="border: none !important; border-bottom: 1pt solid black !important; text-align: center; font-weight: bold; padding-bottom: 2px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; height: 18px; vertical-align: bottom;">
+                      ${sig.principalNamePdf}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="border: none !important; text-align: left; padding-top: 6px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap; vertical-align: top;">
+                      ${sig.principalNipPdf}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        `);
+        continue;
+      }
+
+      if (menuCfg.signatureMode !== 'none' && cleanTextForMatch.match(/^Mengetahui,?/i)) {
+        if (inTable) { htmlRows.push('</tbody></table>'); inTable = false; isHeaderRow = true; }
+        if (inKvTable) { htmlRows.push('</table></td></tr></table>'); inKvTable = false; }
+        flushLetterMetaHtml();
         skipSignatureLines = true;
         forcePageBreak = true; 
-        contentCounter++; 
-        const namaGuru = escapeHTML(state.user.name || '..................................................');
+        contentCounter++;
         
         htmlRows.push(`
           <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border: none !important; margin-top: 30px; margin-bottom: 20px; border-collapse: collapse; page-break-inside: avoid;">
@@ -4206,29 +4298,29 @@ async function exportDocument(format) {
                 <table align="center" width="240" border="0" cellspacing="0" cellpadding="0" style="width: 240px !important; border-collapse: collapse; margin: 0 auto; border: none !important;">
                   <tr>
                     <td style="border: none !important; border-bottom: 1pt solid black !important; text-align: center; font-weight: bold; padding-bottom: 2px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; height: 18px; vertical-align: bottom;">
-                      &nbsp;
+                      ${sig.principalNamePdf}
                     </td>
                   </tr>
                   <tr>
                     <td style="border: none !important; text-align: left; padding-top: 6px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap; vertical-align: top;">
-                      NIP.
+                      ${sig.principalNipPdf}
                     </td>
                   </tr>
                 </table>
               </td>
               <td width="50%" style="width: 50%; text-align: center; border: none !important; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: bottom; line-height: 1.15; padding-left: 20px;">
-                ......................., ..............................<br>
-                Guru Mata Pelajaran
+                ${escapeHTML(sig.dateLine)}<br>
+                ${escapeHTML(sig.rightRole)}
                 <div style="height: 70px;"></div>
                 <table align="center" width="240" border="0" cellspacing="0" cellpadding="0" style="width: 240px !important; border-collapse: collapse; margin: 0 auto; border: none !important;">
                   <tr>
                     <td style="border: none !important; border-bottom: 1pt solid black !important; text-align: center; font-weight: bold; padding-bottom: 2px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; height: 18px; vertical-align: bottom;">
-                      ${namaGuru}
+                      ${sig.teacherNamePdf}
                     </td>
                   </tr>
                   <tr>
                     <td style="border: none !important; text-align: left; padding-top: 6px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; white-space: nowrap; vertical-align: top;">
-                      NIP.
+                      ${sig.teacherNipPdf}
                     </td>
                   </tr>
                 </table>
@@ -4240,37 +4332,54 @@ async function exportDocument(format) {
       }
 
       if (tRow.startsWith('|') && tRow.endsWith('|')) {
-        if (tRow.match(/^\|[\s\-\:]+\|/)) continue;
+        flushLetterMetaHtml();
+        if (tRow.match(/^\|(?=[^|]*-)[\s\-\:\|]+\|$/)) continue;
         if (!inTable) {
           htmlRows.push('<table width="100%" border="1" cellspacing="0" cellpadding="4" style="width: 100%; border-collapse: collapse; border: 1pt solid black; margin-top: 10px; margin-bottom: 15px;">');
           inTable = true;
           isHeaderRow = true;
           expectedCols = 0;
+          pdfColSpecs = [];
         }
-        
+
         let cells = tRow.split('|');
         if (cells.length > 0 && cells[0].trim() === '') cells.shift();
         if (cells.length > 0 && cells[cells.length - 1].trim() === '') cells.pop();
-        
+
         if (isHeaderRow) {
           if (cells.length > 0 && cells[cells.length - 1].trim() === '') cells.pop();
-          expectedCols = cells.length; 
+          expectedCols = cells.length;
+          pdfColSpecs = expectedCols >= 3 ? cells.map((hCell) => {
+            const h = String(hCell || '').replace(/[\*\_\s\.]/g, '').toLowerCase();
+            if (h === 'no' || h === 'nomor' || h === 'nosoal') return '5%';
+            if (h === 'jp' || h === 'alokasijp' || h === 'semester' || h === 'jam' || h === 'skor' || h === 'bobot' || h === 'nilai' || h === 'level' || h === 'levelkognitif' || h === 'ya' || h === 'tidak' || h === 's' || h === 'i' || h === 'a' || h === 'l/p') return '8%';
+            return '';
+          }) : [];
         } else {
-          while (cells.length < expectedCols) {
-            cells.push(' '); 
-          }
-          if (cells.length > expectedCols) {
-            cells = cells.slice(0, expectedCols); 
-          }
+          while (cells.length < expectedCols) cells.push(' ');
+          if (cells.length > expectedCols) cells = cells.slice(0, expectedCols);
         }
 
-        let rowHtml = '<tr>' + cells.map((c) => {
-          let cellContent = formatMarkdown(escapeHTML(c.trim()));
+        const pdfFont = expectedCols >= 6 ? (isLandscape ? '10.5pt' : '9.5pt') : '11pt';
+        const pdfPad = expectedCols >= 6 ? '5px 5px' : '6px 8px';
+
+        let rowHtml = '<tr>' + cells.map((c, cIdx) => {
+          const cleanCellMath = c.trim()
+            .replace(/\\left\b/gi, '').replace(/\\right\b/gi, '').replace(/\\cdot\b/gi, '×')
+            .replace(/\\times/gi, '×').replace(/\\dots/gi, '...').replace(/\\div/gi, '÷')
+            .replace(/\\leq/gi, '≤').replace(/\\geq/gi, '≥').replace(/\\pm/gi, '±')
+            .replace(/\\text\{([^}]+)\}/g, '$1')
+            .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2')
+            .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+            .replace(/\^2\b/g, '²').replace(/\^3\b/g, '³')
+            .replace(/[\$\\]/g, '');
+          let cellContent = formatMarkdown(escapeHTML(cleanCellMath));
           if (!cellContent || cellContent === '---') cellContent = '&nbsp;';
           let tag = isHeaderRow ? 'th' : 'td';
-          let style = tag === 'th' 
-            ? 'padding: 6px 8px; border: 1pt solid black; background-color: #f2f2f2; text-align: left; font-weight: bold; font-size: 11pt; vertical-align: middle; font-family: \'Times New Roman\', Times, serif;' 
-            : 'padding: 6px 8px; border: 1pt solid black; font-size: 11pt; vertical-align: top; text-align: left; font-family: \'Times New Roman\', Times, serif;';
+          let wSpec = pdfColSpecs[cIdx] || '';
+          let style = tag === 'th'
+            ? `padding: ${pdfPad}; border: 1pt solid black; background-color: #f2f2f2; text-align: center; font-weight: bold; font-size: ${pdfFont}; vertical-align: middle; font-family: 'Times New Roman', Times, serif; ${wSpec ? `width: ${wSpec};` : ''}`
+            : `padding: ${pdfPad}; border: 1pt solid black; font-size: ${pdfFont}; vertical-align: top; text-align: ${wSpec ? 'center' : 'left'}; font-family: 'Times New Roman', Times, serif; ${wSpec ? `width: ${wSpec};` : ''}`;
           return `<${tag} style="${style}">${cellContent}</${tag}>`;
         }).join('') + '</tr>';
 
@@ -4280,7 +4389,7 @@ async function exportDocument(format) {
         } else {
           htmlRows.push(rowHtml);
         }
-        contentCounter++; 
+        contentCounter++;
 
       } else {
         if (inTable) {
@@ -4288,10 +4397,8 @@ async function exportDocument(format) {
           inTable = false;
           isHeaderRow = true;
         }
-        
-       let cleanRow = tRow.replace(/^([#>\s]+)/g, '').trim(); 
-	   
-	   
+
+        let cleanRow = tRow.replace(/^([#>\s]+)/g, '').trim(); 
         cleanRow = cleanRow.replace(/\\left\b/gi, '').replace(/\\right\b/gi, '').replace(/\\cdot\b/gi, '×');
         cleanRow = cleanRow.replace(/\\times/gi, '×'); 
         cleanRow = cleanRow.replace(/\\dots/gi, '...'); 
@@ -4299,7 +4406,7 @@ async function exportDocument(format) {
         cleanRow = cleanRow.replace(/\\leq/gi, '≤'); 
         cleanRow = cleanRow.replace(/\\geq/gi, '≥'); 
         cleanRow = cleanRow.replace(/\\pm/gi, '±'); 
-		cleanRow = cleanRow.replace(/\\text\{([^}]+)\}/g, '$1');
+        cleanRow = cleanRow.replace(/\\text\{([^}]+)\}/g, '$1');
         cleanRow = cleanRow.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2');
         cleanRow = cleanRow.replace(/\\sqrt\{([^}]+)\}/g, '√($1)');
         cleanRow = cleanRow.replace(/\^2\b/g, '²').replace(/\^3\b/g, '³');
@@ -4307,46 +4414,57 @@ async function exportDocument(format) {
 
         cleanRow = cleanRow.replace(/^([0-9]+\.|[a-z][\.\)]|\-|\*)\s*>\s*/i, '$1 ');
 
-        let kvMatch = cleanRow.match(/^[\-\*\>]\s*(?:>\s*)?(?:\*\*)?([^:\*]{2,50})(?:\*\*)?\s*:\s*(.+)$/i);
-        
-        if (kvMatch && !cleanRow.includes('|')) {
-            if (!inKvTable) {
-                htmlRows.push(`
-                  <table width="100%" border="1" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse; border: 1pt solid black; margin-top: 5px; margin-bottom: 15px;">
-                    <tr style="page-break-inside: avoid;">
-                      <td style="padding: 6px 10px; border: 1pt solid black; vertical-align: top;">
-                        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border: none; border-collapse: collapse;">
-                `);
-                inKvTable = true;
-            }
-            
-            let key = escapeHTML(kvMatch[1].trim());
-            let val = formatMarkdown(escapeHTML(kvMatch[2].trim()));
-                
-            htmlRows.push(`
-                      <tr>
-                        <td width="26%" style="width: 26%; padding: 2px 4px; border: none; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top;">${key}</td>
-                        <td width="3%" style="width: 3%; padding: 2px 0; border: none; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top; text-align: center;">:</td>
-                        <td width="71%" style="width: 71%; padding: 2px 4px; border: none; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top; text-align: justify; line-height: 1.5;">${val}</td>
-                      </tr>
-            `);
-            contentCounter++; 
-            continue; 
-        
+        // Blok Kepala Surat Dinas (Nomor / Lampiran / Hal sejajar tanpa bullet)
+        if (isOfficialLetter && !cleanRow.includes('|')) {
+          const letterMetaMatch = cleanRow.match(/^(?:[\-\*\u2022]\s*)?(?:\*\*)?(Nomor|Lampiran|Hal|Perihal|Sifat)(?:\*\*)?\s*:\s*(.*)$/i);
+          if (letterMetaMatch) {
+            if (inKvTable) { htmlRows.push('</table></td></tr></table>'); inKvTable = false; }
+            letterMetaRows.push([letterMetaMatch[1].trim(), letterMetaMatch[2].trim()]);
+            contentCounter++;
+            continue;
+          } else {
+            flushLetterMetaHtml();
+          }
         } else {
-            if (inKvTable) {
-                htmlRows.push(`
-                        </table>
-                      </td>
-                    </tr>
-                  </table>
-                `);
-                inKvTable = false;
-            }
+          flushLetterMetaHtml();
         }
 
+        let kvMatch = cleanRow.match(/^[\-\*\>]\s*(?:>\s*)?(?:\*\*)?([^:\*]{2,50})(?:\*\*)?\s*:\s*(.+)$/i);
+        
+        if (kvMatch && !cleanRow.includes('|') && IDENTITY_KEY_RE.test(kvMatch[1].trim())) {
+          if (!inKvTable) {
+            htmlRows.push(`
+              <table width="100%" border="1" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse; border: 1pt solid black; margin-top: 5px; margin-bottom: 15px;">
+                <tr style="page-break-inside: avoid;">
+                  <td style="padding: 6px 10px; border: 1pt solid black; vertical-align: top;">
+                    <table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border: none; border-collapse: collapse;">
+            `);
+            inKvTable = true;
+          }
+          
+          let key = escapeHTML(kvMatch[1].trim());
+          let val = formatMarkdown(escapeHTML(kvMatch[2].trim()));
+              
+          htmlRows.push(`
+                    <tr>
+                      <td width="26%" style="width: 26%; padding: 2px 4px; border: none; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top;">${key}</td>
+                      <td width="3%" style="width: 3%; padding: 2px 0; border: none; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top; text-align: center;">:</td>
+                      <td width="71%" style="width: 71%; padding: 2px 4px; border: none; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: top; text-align: justify; line-height: 1.5;">${val}</td>
+                    </tr>
+          `);
+          contentCounter++; 
+          continue; 
+        } else if (inKvTable) {
+          htmlRows.push(`
+                  </table>
+                </td>
+              </tr>
+            </table>
+          `);
+          inKvTable = false;
+        }
 
-// --- PENATA OTOMATIS SOAL MENJODOHKAN (TARIK GARIS) ---
+        // --- PENATA OTOMATIS SOAL MENJODOHKAN (TARIK GARIS) ---
         let matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
         if (matchRow && !/^petunjuk/i.test(cleanRow)) {
           const cleanMath = (str) => str
@@ -4391,8 +4509,6 @@ async function exportDocument(format) {
           contentCounter++;
           continue;
         }
-
-
 
         // --- PENATA OTOMATIS OPSI PILIHAN GANDA (A, B, C, D, E) ---
         let mcStart = cleanRow.match(/^([A-Ea-e])[\.\)]\s+(.+)$/);
@@ -4462,50 +4578,49 @@ async function exportDocument(format) {
         let listMatch = cleanRow.match(/^([0-9]+\. |[a-z][\.\)] |\- |\* )/i);
         let cleanUpper = cleanTextForMatch.toUpperCase();
         
-        let isHeading = cleanTextForMatch.match(/^([A-Z]|[IVX]+)\.\s+/) || cleanUpper.match(/^(LAMPIRAN|ASESMEN|RUBRIK|KISI-KISI|LEMBAR KERJA)/);
-       let isMandatoryNewPage = forcePageBreak || (cleanUpper.includes('KUNCI JAWABAN') && !cleanUpper.includes(':')) || cleanUpper.includes('LEMBAR OBSERVASI') || cleanUpper.includes('RUBRIK') || cleanUpper.includes('KISI-KISI') || cleanUpper.includes('LAMPIRAN');
+        let isHeading = cleanTextForMatch.match(/^([A-Z]|[IVX]+)\.\s+/) || cleanUpper.match(/^(BAGIAN\s+[A-D]|PETUNJUK PENGERJAAN|KUNCI JAWABAN|PEDOMAN PENSKORAN|PANDUAN PEMETAAN|LAMPIRAN|ASESMEN|RUBRIK|KISI-KISI|LEMBAR KERJA|LEMBAR KONFIRMASI)/);
+        let isMandatoryNewPage = forcePageBreak || IS_KUNCI_HEADING_RE.test(cleanUpper) || /^([A-Z]|[IVX]+)\.\s+LAMPIRAN\b|^LAMPIRAN\b/.test(cleanUpper);
 
         if (isMandatoryNewPage && cleanTextForMatch.length < 120) {
-            isHeading = true;
+          isHeading = true;
         }
 
-       if (isHeading && cleanTextForMatch.length < 120) {
-          let pageBreakHtml = '';
-          
+        if (isHeading && cleanTextForMatch.length < 120) {
+          let breakStyle = '';
           if (isMandatoryNewPage) {
             if (contentCounter > 0) {
-                pageBreakHtml = '<div style="page-break-before: always; margin-top: 10px;"></div>';
+              breakStyle = 'page-break-before: always; break-before: page; ';
             }
             forcePageBreak = false; 
           }
-          
           let formattedRow = formatMarkdown(escapeHTML(cleanRow));
-          
-          htmlRows.push(`${pageBreakHtml}<h3 style="margin-top: 24px; margin-bottom: 12px; font-size: 13pt; font-weight: bold; font-family: 'Times New Roman', Times, serif; text-align: left; text-transform: uppercase;">${formattedRow}</h3>`);
-          contentCounter++; 
-          
+          htmlRows.push(`<h3 style="${breakStyle}margin-top: 24px; margin-bottom: 12px; font-size: 13pt; font-weight: bold; font-family: 'Times New Roman', Times, serif; text-align: left; text-transform: uppercase;">${formattedRow}</h3>`);
+          contentCounter++;
         } else if (listMatch) {
           let marker = listMatch[0].trim(); 
           if (marker === '-' || marker === '*') marker = '&#8226;'; 
           let rawListText = cleanRow.substring(listMatch[0].length).trim();
           rawListText = rawListText.replace(/^>\s*/, '');
           let listText = formatMarkdown(escapeHTML(rawListText));
-          
-         htmlRows.push(`<div style="margin-left: 28px; text-indent: -28px; margin-bottom: 4px; text-align: justify; font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.5; page-break-after: avoid; break-after: avoid;">${marker}&nbsp;&nbsp;${listText}</div>`);
+          htmlRows.push(`<div style="margin-left: 28px; text-indent: -28px; margin-bottom: 4px; text-align: ${isLeftAlign ? 'left' : 'justify'}; font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.5; page-break-after: avoid; break-after: avoid;">${marker}&nbsp;&nbsp;${listText}</div>`);
           contentCounter++; 
-          
-       } else if (cleanRow === '') {
-          htmlRows.push('<div style="height: 8px;"></div>');
+        } else if (cleanRow === '') {
+          htmlRows.push(`<div style="height: ${isLeftAlign ? '12px' : '8px'};"></div>`);
         } else {
           let formattedRow = formatMarkdown(escapeHTML(cleanRow));
           const hasArabic = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanRow);
           if (hasArabic) {
             htmlRows.push(`<div dir="rtl" style="margin-top: 6px; margin-bottom: 10px; text-align: right; font-size: 16pt; font-family: 'Traditional Arabic', 'Scheherazade New', 'Amiri', 'Times New Roman', serif; line-height: 1.9;">${formattedRow}</div>`);
           } else {
-            let isAllCaps = cleanRow === cleanRow.toUpperCase() && cleanRow.match(/[A-Z]/);
+            const isLetterSalutation = isOfficialLetter && /^(Yth\.|Kepada\s+Yth\.|di\s+Tempat|Dengan\s+hormat|Assalamu|Wassalamu|Hormat\s+kami|Tembusan\s*:)/i.test(cleanRow);
+            let isAllCaps = !isLeftAlign && cleanRow === cleanRow.toUpperCase() && cleanRow.match(/[A-Z]/) && cleanRow.length < 90;
             let pStyle = isAllCaps 
               ? 'margin-top: 12px; margin-bottom: 12px; text-align: center; font-weight: bold;'
-              : 'margin-bottom: 6px; text-align: justify;'; 
+              : (isLeftAlign
+                  ? 'margin-bottom: 3px; text-align: left;'
+                  : (isLetterSalutation
+                      ? 'margin-bottom: 4px; text-align: left;'
+                      : 'margin-bottom: 6px; text-align: justify;'));
             htmlRows.push(`<div style="${pStyle} font-size: 12pt; font-family: 'Times New Roman', Times, serif; line-height: 1.5;">${formattedRow}</div>`);
           }
           contentCounter++; 
@@ -4513,12 +4628,13 @@ async function exportDocument(format) {
       }
     }
     
-   if (inTable) htmlRows.push('</tbody></table>');
+    if (inTable) htmlRows.push('</tbody></table>');
     if (inKvTable) htmlRows.push('</table></td></tr></table>');
+    flushLetterMetaHtml();
 
     const processedHTML = htmlRows.join('\n');
 
-const finalHTML = `
+    const finalHTML = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
       <head>
         <meta charset="utf-8">
@@ -4546,8 +4662,8 @@ const finalHTML = `
         <![endif]-->
         <style>
           @page { 
-            size: A4; 
-            margin: 2cm 2.5cm 2.5cm 2.5cm; 
+            size: A4 ${isLandscape ? 'landscape' : 'portrait'}; 
+            margin: ${isLandscape ? '1.8cm 2cm 2cm 2cm' : '2cm 2.5cm 2.5cm 2.5cm'}; 
             @bottom-right {
               content: counter(page);
               font-family: 'Times New Roman', Times, serif;
@@ -4567,7 +4683,7 @@ const finalHTML = `
           }
           p, div { 
             margin-bottom: 8px; 
-            text-align: justify; 
+            text-align: ${isLeftAlign ? 'left' : 'justify'}; 
             orphans: 3; 
             widows: 3; 
           }
@@ -4608,7 +4724,7 @@ const finalHTML = `
           }
           li {
             margin-bottom: 4px;
-            text-align: justify;
+            text-align: ${isLeftAlign ? 'left' : 'justify'};
           }
           @media print {
             body { width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -4626,13 +4742,12 @@ const finalHTML = `
       </html>
     `;
 
-if (format === 'pdf') {
+    if (format === 'pdf') {
       const printWin = window.open('', '_blank');
       printWin.document.write(finalHTML);
       printWin.document.close();
       printWin.focus();
 
-      // Tunggu semua gambar (logo & ilustrasi AI) selesai dimuat sebelum mencetak
       const waitImages = () => {
         const imgs = Array.from(printWin.document.images || []);
         if (!imgs.length) {
@@ -4652,7 +4767,6 @@ if (format === 'pdf') {
             img.addEventListener('error', resolve, { once: true });
           });
         });
-        // Maksimal tunggu 12 detik agar tidak macet jika server gambar sedang lambat
         Promise.race([
           Promise.all(loaders),
           new Promise(resolve => setTimeout(resolve, 12000))
@@ -4664,16 +4778,19 @@ if (format === 'pdf') {
       return;
     }
 
-if (format === 'docx' || format === 'doc') {
+    if (format === 'docx' || format === 'doc') {
       try {
         const docxBlob = await buildNativeDocx({
           rawText,
           docTitle,
+          docType: docMeta.type,
+          orientation,
+          sig,
           isExamDoc,
           cleanExamTitle,
           kelasText: docMeta.level || (kelasMatch ? kelasMatch[1].trim() : '........................................'),
           mapelText: docMeta.subject || (mapelMatch ? mapelMatch[1].trim() : '........................................'),
-          waktuText: docMeta.duration || (waktuMatch ? waktuMatch[1].trim() : '............ Menit'),
+          waktuText: waktuClean,
           tanggalText: docMeta.doc_date || '........................................',
           schoolName: state.user.school || 'EDUPLAN AI',
           schoolRegion: state.user.region || 'PEMERINTAH PROVINSI / KABUPATEN',
@@ -4693,8 +4810,6 @@ if (format === 'docx' || format === 'doc') {
     }
   }, 'Menyiapkan dokumen resmi...');
 }
-
-
 
 
 
@@ -4919,7 +5034,7 @@ function renderProfile() {
   $('#content').innerHTML = `
     <style>input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display: none !important; }</style>
     <div class="stack">
-    ${pageHead('Profil Anda', 'Perbarui informasi pribadi dan instansi tempat Anda mengajar.')}
+    ${pageHead('Profil Anda', 'Perbarui informasi pribadi, instansi, dan data penandatangan untuk kop & tanda tangan otomatis.')}
     
     <form class="card" data-form="profile">
       <h2>Data Diri & Sekolah</h2>
@@ -4929,6 +5044,15 @@ function renderProfile() {
         ${field('region', 'Wilayah / Pemerintah Daerah', state.user.region || '', {max: 150, placeholder: 'Contoh: PEMERINTAH KABUPATEN BANGKALAN'})}
         ${field('address', 'Alamat instansi/sekolah', state.user.address || '', {max: 200, placeholder: 'Contoh: Jl. Pendidikan No. 7, Bangkalan'})}
         ${field('phone', 'No. Kontak / Telepon', state.user.phone || '', {max: 30, placeholder: 'Contoh: 087846666636'})}
+      </div>
+
+      <h2 style="margin-top: 32px;">Penandatangan & Titimangsa (Opsional)</h2>
+      <div class="notice">Data di bawah ini otomatis muncul di blok tanda tangan seluruh dokumen resmi (RPP, Prota, Promes, Surat Dinas, Laporan) saat pratinjau maupun ekspor PDF/Word. Kosongkan jika ingin diisi manual setelah dicetak.</div>
+      <div class="form-grid">
+        ${field('city', 'Kota / Kabupaten Titimangsa', state.user.city || '', {max: 100, placeholder: 'Contoh: Bangkalan'})}
+        ${field('nip', 'NIP / NIY Guru (opsional)', state.user.nip || '', {max: 60, placeholder: 'Contoh: 19880512 201503 1 002'})}
+        ${field('principalName', 'Nama Kepala Sekolah (opsional)', state.user.principalName || '', {max: 120, placeholder: 'Contoh: Drs. H. Ahmad, M.Pd.'})}
+        ${field('principalNip', 'NIP / NIY Kepala Sekolah (opsional)', state.user.principalNip || '', {max: 60, placeholder: 'Contoh: 19720110 199802 1 001'})}
       </div>
 
       <h2 style="margin-top: 32px;">Logo Instansi (Kop Surat)</h2>
@@ -4975,9 +5099,6 @@ function renderProfile() {
   </div>`;
 }
 
-
-
-
 async function saveProfile(form) {
   const values = formValues(form);
   
@@ -4986,7 +5107,6 @@ async function saveProfile(form) {
     return;
   }
 
-  // Tangkap gambar yang diunggah
   const leftInput = document.getElementById('upload-logo-left');
   const rightInput = document.getElementById('upload-logo-right');
   
@@ -5008,24 +5128,31 @@ async function saveProfile(form) {
       region: values.region,
       address: values.address,
       phone: values.phone,
+      city: (values.city || '').trim(),
+      nip: (values.nip || '').trim(),
+      principalName: (values.principalName || '').trim(),
+      principalNip: (values.principalNip || '').trim(),
       newPassword: values.newPassword,
       logoLeft: finalLogoLeft || '',
       logoRight: finalLogoRight || ''
     });
     
-    // Perbarui state memori browser
     state.user.name = values.name;
     state.user.school = values.school;
     state.user.region = values.region;
     state.user.address = values.address;
     state.user.phone = values.phone;
+    state.user.city = (values.city || '').trim();
+    state.user.nip = (values.nip || '').trim();
+    state.user.principalName = (values.principalName || '').trim();
+    state.user.principalNip = (values.principalNip || '').trim();
     state.user.logoLeft = finalLogoLeft || '';
     state.user.logoRight = finalLogoRight || '';
     
     const userLabelSpan = document.querySelector('.user-label span');
     if (userLabelSpan) userLabelSpan.textContent = values.name;
 
-    showToast('Profil dan Logo berhasil diperbarui!');
+    showToast('Profil, data penandatangan, dan logo berhasil diperbarui!');
     form.elements.newPassword.value = '';
     
   }, 'Menyimpan profil...');
@@ -5980,11 +6107,27 @@ function renderHelp() {
           </div>
         </li>
         <li style="margin-bottom: 16px;">
-          <strong style="font-size: 14px; color: var(--primary);">Teks Puisi / Cerita Pendek / Teks Lainnya</strong>
+          <strong style="font-size: 14px; color: var(--primary);">Teks Puisi</strong>
           <div style="margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--text);">
-            <strong>Fungsi & Kegunaan:</strong> Integrasi seni sastra untuk menanamkan pendidikan karakter atau materi tematik tanpa menggurui.<br>
-            <strong>Komponen Utama:</strong> Judul, tema, konflik batin/sosial (untuk cerpen), dan rima/majas (untuk puisi).<br>
-            <strong>Tips Prompt AI:</strong> Masukkan pesan moral spesifik (misal: bahaya bullying) dan minta AI menyisipkannya secara halus (show, don't tell).
+            <strong>Fungsi & Kegunaan:</strong> Karya sastra berirama untuk pembelajaran Bahasa Indonesia, peringatan hari besar, atau penanaman karakter.<br>
+            <strong>Komponen Utama:</strong> Judul, susunan bait rata kiri yang ritmis, citraan, majas, dan amanat tersirat.<br>
+            <strong>Tips Prompt AI:</strong> Sebutkan jumlah bait dan suasana puisi (haru, semangat, atau ceria) agar diksinya pas untuk usia siswa.
+          </div>
+        </li>
+        <li style="margin-bottom: 16px;">
+          <strong style="font-size: 14px; color: var(--primary);">Cerita Pendek</strong>
+          <div style="margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--text);">
+            <strong>Fungsi & Kegunaan:</strong> Bacaan fiksi edukatif untuk menanamkan nilai karakter tanpa menggurui.<br>
+            <strong>Komponen Utama:</strong> Tokoh yang hidup, latar akrab dengan siswa, konflik wajar, dialog natural, dan penyelesaian berkesan.<br>
+            <strong>Tips Prompt AI:</strong> Masukkan pesan moral spesifik (misal: kejujuran atau antikekerasan) agar AI menyisipkannya lewat tindakan tokoh.
+          </div>
+        </li>
+        <li style="margin-bottom: 16px;">
+          <strong style="font-size: 14px; color: var(--primary);">Skenario Roleplay</strong>
+          <div style="margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--text);">
+            <strong>Fungsi & Kegunaan:</strong> Naskah bermain peran singkat di depan kelas untuk melatih empati, komunikasi, dan pemecahan masalah.<br>
+            <strong>Komponen Utama:</strong> Daftar tokoh & watak, latar sederhana, naskah dialog disertai petunjuk ekspresi, dan pertanyaan refleksi kelas.<br>
+            <strong>Tips Prompt AI:</strong> Tentukan jumlah pemeran sesuai anggota kelompok siswa agar setiap anak mendapat porsi dialog seimbang.
           </div>
         </li>
       </ul>
@@ -6093,20 +6236,21 @@ async function onClick(event) {
     case 'delete-user': return deleteUser(data.id);
     case 'new-user': return renderUsers();
     case 'test-provider': return testProvider(data.id);
-    case 'use-as-reference': 
+case 'use-as-reference': 
       const rawText = document.querySelector('#editor-text').value;
-      const docTitleInput = document.querySelector('input[name="title"]')?.value || state.editor?.doc?.title || '';
+      const docMetaRef = state.editor?.doc || {};
+      const docTitleInput = document.querySelector('input[name="title"]')?.value || docMetaRef.title || '';
       state.tempReference = rawText;
       
       const cleanVal = (val) => val ? val.replace(/^\**|\**$/g, '').trim() : '';
 
-      // 1. Deteksi Mata Pelajaran
+      // 1. Deteksi Mata Pelajaran (fallback ke metadata dokumen ujian/LKPD)
       const matchSubject = rawText.match(/(?:Mata Pelajaran|Mapel)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
-      state.tempSubject = matchSubject ? cleanVal(matchSubject[1]) : '';
+      state.tempSubject = (matchSubject ? cleanVal(matchSubject[1]) : '') || docMetaRef.subject || '';
 
-      // 2. Deteksi Kelas / Fase
+      // 2. Deteksi Kelas / Fase (fallback ke metadata dokumen ujian/LKPD)
       const matchLevel = rawText.match(/(?:Fase\s*\/\s*Kelas|Kelas\s*\/\s*Fase|Kelas|Fase)[^\:\n]*:\s*\**\s*([^\n\*]+)/i);
-      state.tempLevel = matchLevel ? cleanVal(matchLevel[1]) : '';
+      state.tempLevel = (matchLevel ? cleanVal(matchLevel[1]) : '') || docMetaRef.level || '';
 
       // 3. Deteksi Topik / Materi / Bab / Tema (Prioritas isi teks -> fallback ke Judul Dokumen)
       const matchTopic = rawText.match(/(?:Topik|Materi(?: Pokok| Pembelajaran)?|Bab\s*\/\s*Tema|Tema\s*\/\s*Topik|Bab|Tema|Submateri)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
@@ -6116,9 +6260,9 @@ async function onClick(event) {
       }
       state.tempTopic = extractedTopic;
 
-      // 4. Deteksi Alokasi Waktu
+      // 4. Deteksi Alokasi Waktu (fallback ke metadata dokumen ujian/LKPD)
       const matchDuration = rawText.match(/(?:Alokasi Waktu|Waktu|Durasi)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
-      state.tempDuration = matchDuration ? cleanVal(matchDuration[1]) : '';
+      state.tempDuration = (matchDuration ? cleanVal(matchDuration[1]) : '') || docMetaRef.duration || '';
 
       // 5. Deteksi Tahun Ajaran / Tahun Penyusunan
       const matchYear = rawText.match(/(?:Tahun Ajaran|Tahun Pelajaran|Tahun Penyusunan|Tahun)\s*\**\s*:\s*\**\s*([^\n\*]+)/i);
@@ -6139,9 +6283,9 @@ async function onClick(event) {
       else if (/kurikulum 2013|k-?13/i.test(rawText)) state.tempCurriculum = 'Kurikulum 2013';
       else state.tempCurriculum = '';
 
-      // 8. Deteksi Jumlah Soal (jika ada, atau default 10 di generator soal)
+      // 8. Deteksi Jumlah Soal (jika ada di dokumen sumber)
       const matchSoal = rawText.match(/Jumlah Soal\s*\**\s*:\s*\**\s*(\d+)/i) || rawText.match(/(\d+)\s*(?:butir\s*)?soal/i);
-      state.tempJumlahSoal = matchSoal ? matchSoal[1] : '10';
+      state.tempJumlahSoal = matchSoal ? matchSoal[1] : '';
 
       showToast('Konteks dokumen (Mapel, Kelas, Materi, dan Rujukan) berhasil dideteksi ke memori AI.');
       return navigate('dashboard');
@@ -6199,7 +6343,7 @@ function onChange(event) {
     return;
   }
   
-  // Penanganan dropdown Fase/Kelas
+// Penanganan dropdown Fase/Kelas & sinkronisasi kesulitan PAUD/TK
   if (event.target.name === 'level_select') {
     const customContainer = document.getElementById('custom-level-container');
     const customInput = document.querySelector('input[name="level_custom"]');
@@ -6213,6 +6357,7 @@ function onChange(event) {
           customInput.value = '';
       }
     }
+    syncDifficultyForLevel(event.target.value);
     return;
   }
   
