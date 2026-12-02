@@ -31,13 +31,31 @@ function isPaudPraktikMode(bentukSoal) {
   return /praktik\s*\/\s*lisan/i.test(String(bentukSoal || ''));
 }
 
-function buildDifficultyRule(tingkatKesulitan, level) {
+function buildPaudSubjectRule(subject) {
+  const s = String(subject || '').toLowerCase();
+  if (/agama|pai|mengaji|hijaiyah|doa|surah|iqro|attanzil|budi\s*pekerti/i.test(s)) {
+    return `- Fokus mapel Agama / Mengaji PAUD / TK / RA: sertakan pengenalan & pelafalan huruf hijaiyah dasar (contoh: ا، ب، ت، ث، ج، ح، خ), hafalan doa harian (sebelum/sesudah makan, sebelum/sesudah tidur, keluar rumah), hafalan surah pendek (Al-Fatihah, Al-Ikhlas, Al-Falaq, An-Nas), membaca jilid/iqro/attanzil sesuai tahap anak, serta rukun Islam/Iman dan adab/salam sehari-hari.
+- Jika bentuknya menjodohkan atau latihan tertulis untuk anak TK, gunakan huruf hijaiyah yang jelas, besar, dan mudah dibedakan (hindari harakat/tanda baca rumit di tahap awal).`;
+  }
+  if (/matematika|berhitung|angka|numerasi/i.test(s)) {
+    return '- Fokus mapel Matematika / Berhitung TK: gunakan angka 1–10 (maksimal 20 jika diminta), hitung jumlah benda/bentuk, penjumlahan/pengurangan bergambar sederhana, dan mengenal bentuk geometri dasar.';
+  }
+  if (/bahasa|literasi|baca|huruf|keaksaraan/i.test(s)) {
+    return '- Fokus mapel Bahasa / Keaksaraan TK: gunakan huruf vokal (a, i, u, e, o) dan huruf A–Z dasar, mencocokkan huruf/suara awal, menyebut nama benda konkret, serta tanya jawab lisan singkat.';
+  }
+  if (/seni|motorik|menggambar|mewarnai/i.test(s)) {
+    return '- Fokus mapel Seni & Motorik TK: utamakan praktik menarik garis, mewarnai, menebalkan pola/angka/huruf, dan kerapian hasil karya anak.';
+  }
+  return '- Fokus mapel / tema TK: padukan pengenalan konsep dasar sehari-hari (warna, bentuk, angka, huruf, dan sikap/kebiasaan baik) dengan bahasa yang ramah anak usia 4–6 tahun.';
+}
+
+function buildDifficultyRule(tingkatKesulitan, level, subject = '') {
   if (isPaudTkLevel(level)) {
     return `ATURAN MUTLAK JENJANG PAUD / TK / RA (USIA 4–6 TAHUN — 100% SANGAT MUDAH):
 - DILARANG KERAS membuat soal sulit, agak sulit, soal HOTS (C4–C6), soal cerita panjang, penalaran abstrak, teka-teki rumit, atau hitungan di atas 10 (kecuali diminta langsung di instruksi khusus).
 - Semua materi/kegiatan WAJIB 100% sangat mudah, konkret, akrab dengan dunia sehari-hari anak usia 4–6 tahun, dan cocok dilaksanakan secara lisan, praktik langsung, atau pengamatan oleh guru.
 - Gunakan kalimat super pendek (maksimal 5–8 kata) dengan kosakata sederhana yang sudah dikenal anak.
-- Fokus hanya pada pengenalan dasar: huruf A–Z, angka 1–10/20, warna, bentuk dasar, hewan, buah, anggota tubuh, keluarga, benda sekitar, hafalan doa/surah pendek (jika agama/RA), motorik halus (mewarnai/menggambar), dan kebiasaan baik sehari-hari.`;
+${buildPaudSubjectRule(subject)}`;
   }
 
   const chosen = tingkatKesulitan || DIFFICULTY_OPTIONS[0].value;
@@ -50,7 +68,7 @@ function buildDifficultyRule(tingkatKesulitan, level) {
 
 function isianPrompt(isStudentSheet, isPaud = false) {
   if (isPaud) {
-    return 'buat pertanyaan super pendek (4–7 kata) yang jawabannya cukup 1 kata atau 1 angka dasar (1–10), akhiri dengan titik-titik (".......................") agar guru dapat membacakan atau membimbing anak menjawab.';
+    return 'buat pertanyaan super pendek (4–7 kata) yang jawabannya cukup 1 kata atau 1 angka dasar (1–10), akhiri dengan titik-titik (".......................") agar guru dapat membacakan atau membimbing anak menjawab. Jika topiknya berhitung/penjumlahan/pengurangan, sertakan ilustrasi <svg width="460" height="72" viewBox="0 0 460 72" style="max-width:100%;height:auto;"> berisi dua kotak kumpulan bentuk sederhana (<circle>, <rect>, atau <polygon>), tanda + atau -, tanda =, dan satu kotak kosong jawaban.';
   }
   return isStudentSheet
     ? 'akhiri setiap pernyataan/pertanyaan dengan titik-titik isian yang rapi ("...........................") agar siap ditulis tangan siswa.'
@@ -67,7 +85,7 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
 - Sajikan bagian "1. MATERI UJIAN / ASPEK YANG DIUJI" dalam bentuk tabel Markdown utuh 7 kolom:
 | No | Bidang / Aspek yang Diuji | Bentuk Ujian / Praktik | BB | MB | BSH | SB |
 | --- | --- | --- | --- | --- | --- | --- |
-(isi sesuai jumlah butir/aspek yang diminta, misalnya mengenal huruf/angka, warna & bentuk, praktik motorik menulis/menggambar/mewarnai, hafalan/doa jika relevan dengan mapel/topik, serta akhlak & kemandirian; biarkan kolom BB, MB, BSH, SB kosong agar guru tinggal memberi tanda centang ✓ saat menguji anak).
+(isi sesuai jumlah butir/aspek yang diminta, misalnya mengenal huruf hijaiyah/doa/surah pendek/rukun Islam jika agama, atau mengenal huruf/angka, warna & bentuk, praktik motorik menulis/menggambar/mewarnai, serta akhlak & kemandirian; biarkan kolom BB, MB, BSH, SB kosong agar guru tinggal memberi tanda centang ✓ saat menguji anak).
 - Di bawah tabel, buat bagian "2. CONTOH PELAKSANAAN UJIAN (PANDUAN GURU)" berisi contoh skenario/kalimat tanya jawab lisan dan langkah praktik singkat per bidang agar guru langsung mudah mempraktikkannya bersama anak.`;
   }
 
@@ -81,7 +99,7 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
         : '');
   const isianSpaceRule = isianPrompt(isStudentSheet, isPaud);
   const matchRule = isPaud
-    ? `Setiap baris pasangan WAJIB super mudah dan konkret untuk anak TK (1–3 kata saja, misal: "1. Suara kucing <==> a. Meong" atau "2. Warna rumput <==> b. Hijau") dengan urutan kanan diacak.`
+    ? `Setiap baris pasangan WAJIB super mudah dan konkret untuk anak TK (1–3 kata atau 1 huruf/hijaiyah saja, misal: "1. Suara kucing <==> a. Meong" atau "1. Huruf ا <==> a. Huruf ب") dengan urutan kanan diacak. Sertakan juga 1 ilustrasi <svg width="420" height="170" viewBox="0 0 420 170" style="max-width:100%;height:auto;"> sederhana (kotak angka/huruf/hijaiyah di kiri dan kotak bentuk/huruf/hijaiyah acak di kanan menggunakan <rect>, <circle>, <polygon>, <text>) agar anak bisa berlatih menarik garis.`
     : `Setiap baris pasangan WAJIB memakai format: "1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]" dengan urutan kanan diacak.`;
 
   if (bentuk === 'Campuran') {
@@ -137,9 +155,9 @@ Sajikan tabel Markdown utuh penjelasan kategori penilaian berikut:
 function buildStudentExamForm(ui, { countPlaceholder = 'Contoh: 10', showDifficulty = true } = {}) {
   return {
     grid: `
-      ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / Matematika / Tematik PAUD' })}
+      ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Agama / Mengaji / Matematika / Tematik PAUD' })}
       ${ui.levelSelectBlock()}
-      ${ui.field('topic', 'Materi / Bab / Lingkup Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1 - Pecahan / Mengenal Warna & Angka' })}
+      ${ui.field('topic', 'Materi / Bab / Lingkup Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Huruf Hijaiyah & Doa / Mengenal Warna & Angka' })}
       ${ui.field('jumlah_soal', 'Jumlah Soal / Aspek', '', { type: 'number', max: 100, placeholder: countPlaceholder })}
       ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
       ${showDifficulty ? ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS) : ''}
@@ -179,9 +197,9 @@ export const asesmenCategory = {
       buildForm(ui) {
         return {
           grid: `
-            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Matematika / IPAS / Tematik PAUD' })}
+            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Agama / Mengaji / Matematika / Tematik PAUD' })}
             ${ui.levelSelectBlock()}
-            ${ui.field('topic', 'Lingkup Materi / Bab *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1–3 Bangun Datar & Pecahan' })}
+            ${ui.field('topic', 'Lingkup Materi / Bab *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1–3 Bangun Datar / Huruf Hijaiyah' })}
             ${ui.field('jumlah_soal', 'Jumlah Butir Soal / Aspek', '', { type: 'number', max: 100, placeholder: 'Contoh: 15' })}
             ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
             ${ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS)}
@@ -197,7 +215,7 @@ export const asesmenCategory = {
         const isPaud = isPaudTkLevel(params.level);
         const isPraktik = isPaudPraktikMode(params.bentuk_soal);
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, false, isPaud);
-        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 
         if (isPraktik) {
           return `${baseRule}
@@ -242,7 +260,7 @@ ${bentukInstruction}
       buildForm(ui) {
         return {
           grid: `
-            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: IPAS' })}
+            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: IPAS / Agama / Mengaji' })}
             ${ui.levelSelectBlock()}
             ${ui.field('topic', 'Lingkup Materi / Jenis Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Kisi-Kisi SAS Ganjil Bab 1–4' })}
             ${ui.field('jumlah_soal', 'Total Nomor Soal / Aspek', '', { type: 'number', max: 100, placeholder: 'Contoh: 25' })}
@@ -258,7 +276,7 @@ ${bentukInstruction}
       },
       buildPrompt({ params, baseRule, signRule }) {
         const isPaud = isPaudTkLevel(params.level);
-        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
         const levelRule = isPaud
           ? 'Khusus jenjang PAUD / TK, gunakan HANYA level dasar yang sangat mudah (Mengenal / C1 dan Menyebutkan atau Memahami Sederhana / C2) dengan bentuk penilaian Praktik / Lisan / Observasi; DILARANG mencantumkan level L3 atau C4–C6 (HOTS).'
           : 'Pastikan total nomor soal persis sesuai permintaan dan sebaran level kognitif (L1/C1–C2, L2/C3, L3/C4–C6) proporsional.';
@@ -295,7 +313,7 @@ STRUKTUR WAJIB KISI-KISI PENULISAN SOAL:
         const isPaud = isPaudTkLevel(params.level);
         const isPraktik = isPaudPraktikMode(params.bentuk_soal);
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
-        const diffRule = isPaud ? buildDifficultyRule('', params.level) : '';
+        const diffRule = isPaud ? buildDifficultyRule('', params.level, params.subject) : '';
 
         if (isPraktik) {
           return `${baseRule}
@@ -348,7 +366,7 @@ ${bentukInstruction}
         const isPaud = isPaudTkLevel(params.level);
         const isPraktik = isPaudPraktikMode(params.bentuk_soal);
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
-        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 
         if (isPraktik) {
           return `${baseRule}
@@ -400,7 +418,7 @@ ${bentukInstruction}
         const isPaud = isPaudTkLevel(params.level);
         const isPraktik = isPaudPraktikMode(params.bentuk_soal);
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
-        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level);
+        const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 
         if (isPraktik) {
           return `${baseRule}
