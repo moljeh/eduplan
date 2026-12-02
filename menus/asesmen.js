@@ -155,9 +155,9 @@ Sajikan tabel Markdown utuh penjelasan kategori penilaian berikut:
 function buildStudentExamForm(ui, { countPlaceholder = 'Contoh: 10', showDifficulty = true } = {}) {
   return {
     grid: `
-      ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Agama / Mengaji / Matematika / Tematik PAUD' })}
+      ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Agama / Matematika / PAUD' })}
       ${ui.levelSelectBlock()}
-      ${ui.field('topic', 'Materi / Bab / Lingkup Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Huruf Hijaiyah & Doa / Mengenal Warna & Angka' })}
+      ${ui.field('topic', 'Materi / Bab / Lingkup Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Huruf Hijaiyah / Pecahan' })}
       ${ui.field('jumlah_soal', 'Jumlah Soal / Aspek', '', { type: 'number', max: 100, placeholder: countPlaceholder })}
       ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
       ${showDifficulty ? ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS) : ''}
@@ -197,9 +197,9 @@ export const asesmenCategory = {
       buildForm(ui) {
         return {
           grid: `
-            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Agama / Mengaji / Matematika / Tematik PAUD' })}
+            ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: Agama / Matematika / PAUD' })}
             ${ui.levelSelectBlock()}
-            ${ui.field('topic', 'Lingkup Materi / Bab *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1–3 Bangun Datar / Huruf Hijaiyah' })}
+            ${ui.field('topic', 'Lingkup Materi / Bab *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1–3 / Huruf Hijaiyah' })}
             ${ui.field('jumlah_soal', 'Jumlah Butir Soal / Aspek', '', { type: 'number', max: 100, placeholder: 'Contoh: 15' })}
             ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
             ${ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS)}
@@ -262,7 +262,7 @@ ${bentukInstruction}
           grid: `
             ${ui.field('subject', 'Mata Pelajaran *', '', { required: true, max: 150, placeholder: 'Contoh: IPAS / Agama / Mengaji' })}
             ${ui.levelSelectBlock()}
-            ${ui.field('topic', 'Lingkup Materi / Jenis Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Kisi-Kisi SAS Ganjil Bab 1–4' })}
+            ${ui.field('topic', 'Lingkup Materi / Jenis Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Kisi-Kisi SAS Ganjil' })}
             ${ui.field('jumlah_soal', 'Total Nomor Soal / Aspek', '', { type: 'number', max: 100, placeholder: 'Contoh: 25' })}
             ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
             ${ui.selectField('tingkat_kesulitan', 'Sebaran Level Kognitif', DIFFICULTY_OPTIONS)}
@@ -470,11 +470,11 @@ ${bentukInstruction}
       buildForm(ui) {
         return {
           grid: `
-            ${ui.field('subject', 'Mata Pelajaran / Dimensi P5 *', '', { required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / Gotong Royong & Mandiri' })}
+            ${ui.field('subject', 'Mata Pelajaran / Dimensi P5 *', '', { required: true, max: 150, placeholder: 'Contoh: Bahasa Indonesia / P5' })}
             ${ui.levelSelectBlock()}
-            ${ui.field('topic', 'Produk / Praktik yang Dinilai *', '', { required: true, max: 200, placeholder: 'Contoh: Presentasi Kelompok / Poster Edukasi' })}
+            ${ui.field('topic', 'Produk / Praktik yang Dinilai *', '', { required: true, max: 200, placeholder: 'Contoh: Presentasi / Poster' })}
             ${ui.selectField('bentuk_soal', 'Skala Penilaian', ['Skala 1–4 (Kurang–Sangat Baik)', 'Skala 1–4 (BB, MB, BSH, SB)', 'Ceklis (Ya / Tidak)', 'Catatan Anekdotal'])}
-            ${ui.field('duration', 'Periode / Tanggal', '', { max: 100, placeholder: 'Contoh: Semester Ganjil 2026/2027' })}
+            ${ui.field('duration', 'Periode / Tanggal', '', { max: 100, placeholder: 'Contoh: Ganjil 2026/2027' })}
           `,
           textareas: `
             ${ui.textarea('reference', 'Aspek / Indikator yang Dinilai', ui.refPlaceholder)}
@@ -525,11 +525,11 @@ STRUKTUR WAJIB RUBRIK PENILAIAN (SKALA: ${skala.toUpperCase()}):
       buildForm(ui) {
         return {
           grid: `
-            ${ui.field('subject', 'Mata Pelajaran / Dimensi P5 *', '', { required: true, max: 150, placeholder: 'Contoh: IPAS / Gotong Royong & Mandiri' })}
+            ${ui.field('subject', 'Mata Pelajaran / Dimensi P5 *', '', { required: true, max: 150, placeholder: 'Contoh: IPAS / P5' })}
             ${ui.levelSelectBlock()}
-            ${ui.field('topic', 'Fokus Pengamatan / Aktivitas *', '', { required: true, max: 200, placeholder: 'Contoh: Kerja Sama & Keaktifan Diskusi Kelas' })}
+            ${ui.field('topic', 'Fokus Pengamatan / Aktivitas *', '', { required: true, max: 200, placeholder: 'Contoh: Kerja Sama & Diskusi' })}
             ${ui.selectField('bentuk_soal', 'Skala Pengamatan', ['Skala 1–4 (BB, MB, BSH, SB)', 'Skala 1–4 (Kurang–Sangat Baik)', 'Ceklis (Ya / Tidak)'])}
-            ${ui.field('duration', 'Periode / Tanggal', '', { max: 100, placeholder: 'Contoh: Semester Ganjil 2026/2027' })}
+            ${ui.field('duration', 'Periode / Tanggal', '', { max: 100, placeholder: 'Contoh: Ganjil 2026/2027' })}
           `,
           textareas: `
             ${ui.textarea('reference', 'Aspek / Indikator yang Diamati', ui.refPlaceholder)}
@@ -571,9 +571,9 @@ STRUKTUR WAJIB LEMBAR OBSERVASI PESERTA DIDIK (SKALA: ${params.bentuk_soal || 'S
       buildForm(ui) {
         return {
           grid: `
-            ${ui.field('subject', 'Mata Pelajaran / Kelas *', '', { required: true, max: 150, placeholder: 'Contoh: Wali Kelas 5 / Pendidikan Pancasila' })}
+            ${ui.field('subject', 'Mata Pelajaran / Kelas *', '', { required: true, max: 150, placeholder: 'Contoh: Wali Kelas / PPKn' })}
             ${ui.levelSelectBlock()}
-            ${ui.field('topic', 'Fokus Sikap / Pembiasaan *', '', { required: true, max: 200, placeholder: 'Contoh: Kedisiplinan, Kejujuran, & Tanggung Jawab' })}
+            ${ui.field('topic', 'Fokus Sikap / Pembiasaan *', '', { required: true, max: 200, placeholder: 'Contoh: Kedisiplinan & Adab' })}
             ${ui.selectField('bentuk_soal', 'Dimensi Profil Pelajar Pancasila', [
               'Semua Dimensi P5',
               'Beriman, Bertakwa & Berakhlak Mulia',
@@ -582,7 +582,7 @@ STRUKTUR WAJIB LEMBAR OBSERVASI PESERTA DIDIK (SKALA: ${params.bentuk_soal || 'S
               'Bernalar Kritis & Kreatif',
               'Berkebinekaan Global'
             ])}
-            ${ui.field('duration', 'Periode / Bulan', '', { max: 100, placeholder: 'Contoh: Semester Ganjil · November 2026' })}
+            ${ui.field('duration', 'Periode / Bulan', '', { max: 100, placeholder: 'Contoh: November 2026' })}
           `,
           textareas: `
             ${ui.textarea('reference', 'Kejadian Menonjol / Catatan Pembiasaan (opsional)', ui.refPlaceholder)}
