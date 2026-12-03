@@ -7,11 +7,11 @@
  */
 
 const DIFFICULTY_OPTIONS = [
-  { value: 'Seimbang (30% Mudah · 50% Sedang · 20% HOTS)', text: 'Seimbang (Mudah–HOTS)' },
   { value: 'Sangat Mudah / PAUD-TK (Bermain & Mengenal Dasar)', text: 'Sangat Mudah (PAUD / TK)' },
   { value: 'Dasar / Mudah (C1–C2)', text: 'Dasar / Mudah (C1–C2)' },
-  { value: 'Dominan HOTS / Penalaran (C4–C6)', text: 'Dominan HOTS (C4–C6)' },
-  { value: 'Kontekstual Literasi & Numerasi', text: 'Literasi & Numerasi' }
+  { value: 'Seimbang (30% Mudah · 50% Sedang · 20% HOTS)', text: 'Seimbang (Mudah–HOTS)' },
+  { value: 'Kontekstual Literasi & Numerasi', text: 'Literasi & Numerasi' },
+  { value: 'Dominan HOTS / Penalaran (C4–C6)', text: 'Dominan HOTS (C4–C6)' }
 ];
 
 const BENTUK_SOAL_OPTIONS = [
@@ -22,6 +22,35 @@ const BENTUK_SOAL_OPTIONS = [
   'Campuran',
   'Praktik / Lisan & Observasi (PAUD/TK)'
 ];
+
+function campuranBreakdownBox() {
+  return `
+    <div id="campuranBreakdownBox" class="campuran-box" style="display:none;">
+      <div class="campuran-header">
+        <span class="campuran-title">Rincian Jumlah Soal Campuran</span>
+        <span id="campuranTotalBadge" class="campuran-badge">Total: 0 soal</span>
+      </div>
+      <div class="campuran-grid">
+        <div class="campuran-field">
+          <label>Pilihan Ganda</label>
+          <input type="number" name="campuran_pg" min="0" max="100" placeholder="0" class="campuran-count-input">
+        </div>
+        <div class="campuran-field">
+          <label>Menjodohkan</label>
+          <input type="number" name="campuran_match" min="0" max="100" placeholder="0" class="campuran-count-input">
+        </div>
+        <div class="campuran-field">
+          <label>Isian Singkat</label>
+          <input type="number" name="campuran_isian" min="0" max="100" placeholder="0" class="campuran-count-input">
+        </div>
+        <div class="campuran-field">
+          <label>Uraian</label>
+          <input type="number" name="campuran_uraian" min="0" max="100" placeholder="0" class="campuran-count-input">
+        </div>
+      </div>
+    </div>
+  `;
+}
 
 function isPaudTkLevel(level) {
   return /\b(paud|tk|ra|kb|taman\s*kanak|kelompok\s*bermain)\b/i.test(String(level || ''));
@@ -36,7 +65,28 @@ function kunciJawabanTitle(subject) {
   return clean ? `KUNCI JAWABAN ${clean}` : 'KUNCI JAWABAN';
 }
 
-function extractCampuranBreakdown(jumlahSoal, extraText = '') {
+function extractCampuranBreakdown(jumlahSoal, extraText = '', params = {}) {
+  const cPg = parseInt(params.campuran_pg, 10);
+  const cMatch = parseInt(params.campuran_match, 10);
+  const cIsian = parseInt(params.campuran_isian, 10);
+  const cUraian = parseInt(params.campuran_uraian, 10);
+
+  const hasFormInputs = [cPg, cMatch, cIsian, cUraian].some((n) => Number.isFinite(n) && n > 0);
+  if (hasFormInputs) {
+    const pg = Number.isFinite(cPg) && cPg > 0 ? cPg : 0;
+    const match = Number.isFinite(cMatch) && cMatch > 0 ? cMatch : 0;
+    const isian = Number.isFinite(cIsian) && cIsian > 0 ? cIsian : 0;
+    const uraian = Number.isFinite(cUraian) && cUraian > 0 ? cUraian : 0;
+    return {
+      hasExplicit: true,
+      pg,
+      match,
+      isian,
+      uraian,
+      total: pg + match + isian + uraian
+    };
+  }
+
   const text = String(extraText || '');
   const pick = (patterns) => {
     for (const re of patterns) {
@@ -63,34 +113,25 @@ function extractCampuranBreakdown(jumlahSoal, extraText = '') {
     /(?:uraian|esai|essay)\s*[:=]?\s*(\d+)/i
   ]);
 
-  const hasExplicit = [pg, match, isian, uraian].some((n) => Number.isFinite(n) && n > 0);
-  if (hasExplicit) {
-    const cPg = pg || 0;
-    const cMatch = match || 0;
-    const cIsian = isian || 0;
-    const cUraian = uraian || 0;
-    const total = cPg + cMatch + cIsian + cUraian;
+  if ([pg, match, isian, uraian].some((n) => Number.isFinite(n) && n > 0)) {
+    const tPg = pg || 0;
+    const tMatch = match || 0;
+    const tIsian = isian || 0;
+    const tUraian = uraian || 0;
     return {
       hasExplicit: true,
-      pg: cPg,
-      match: cMatch,
-      isian: cIsian,
-      uraian: cUraian,
-      total
+      pg: tPg,
+      match: tMatch,
+      isian: tIsian,
+      uraian: tUraian,
+      total: tPg + tMatch + tIsian + tUraian
     };
   }
 
   const total = parseInt(jumlahSoal, 10);
-  if (Number.isFinite(total) && total > 0) {
-    return {
-      hasExplicit: false,
-      total
-    };
-  }
-
   return {
     hasExplicit: false,
-    total: null
+    total: Number.isFinite(total) && total > 0 ? total : null
   };
 }
 
@@ -122,7 +163,7 @@ function buildDifficultyRule(tingkatKesulitan, level, subject = '') {
 ${buildPaudSubjectRule(subject)}`;
   }
 
-  const chosen = tingkatKesulitan || DIFFICULTY_OPTIONS[0].value;
+  const chosen = tingkatKesulitan || 'Seimbang (30% Mudah · 50% Sedang · 20% HOTS)';
   if (/kelas\s*[12]\b|fase\s*a\b/i.test(String(level || '')) && /seimbang|hots/i.test(chosen)) {
     return `PROPORSI TINGKAT KESULITAN (DISESUAIKAN KELAS 1–2 SD / FASE A): ${chosen} — tetap jaga seluruh soal konkret, pendek, dan mudah dipahami anak usia 6–8 tahun; penalaran maksimal berupa penerapan sehari-hari yang sederhana, hindari soal berbelit.`;
   }
@@ -169,7 +210,8 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
   if (bentuk === 'Campuran') {
     const breakdown = extractCampuranBreakdown(
       extraContext.jumlahSoal,
-      `${extraContext.instructions || ''} ${extraContext.reference || ''}`
+      `${extraContext.instructions || ''} ${extraContext.reference || ''}`,
+      extraContext.params || {}
     );
 
     let countGuide = '- Bagi seluruh soal secara proporsional sesuai jumlah soal menjadi 4 bagian: BAGIAN A: PILIHAN GANDA, BAGIAN B: MENJODOHKAN, BAGIAN C: ISIAN SINGKAT, dan BAGIAN D: URAIAN.';
@@ -255,13 +297,14 @@ function buildStudentExamForm(ui, { countPlaceholder = 'Contoh: 10', showDifficu
       ${ui.field('topic', 'Materi / Bab / Lingkup Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Huruf Hijaiyah / Pecahan' })}
       ${ui.field('jumlah_soal', 'Jumlah Soal / Aspek', '', { type: 'number', max: 100, placeholder: countPlaceholder })}
       ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
+      ${campuranBreakdownBox()}
       ${showDifficulty ? ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS) : ''}
       ${ui.field('duration', 'Alokasi Waktu Ujian', '', { max: 60, placeholder: 'Contoh: 60 Menit' })}
       ${ui.field('doc_date', 'Hari / Tanggal Ujian (opsional)', '', { type: 'date' })}
     `,
     textareas: `
       ${ui.textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan / Ayat', ui.refPlaceholder)}
-      ${ui.textarea('instructions', 'Instruksi Khusus', 'Contoh: 15 pilihan ganda, 5 menjodohkan, 5 isian, 5 uraian; sertakan kunci jawaban dan pedoman penskoran.')}
+      ${ui.textarea('instructions', 'Instruksi Khusus', 'Contoh: Buat soal kontekstual, sertakan kunci jawaban dan pedoman penskoran.')}
     `
   };
 }
@@ -297,6 +340,7 @@ export const asesmenCategory = {
             ${ui.field('topic', 'Lingkup Materi / Bab *', '', { required: true, max: 200, placeholder: 'Contoh: Bab 1–3 / Huruf Hijaiyah' })}
             ${ui.field('jumlah_soal', 'Jumlah Butir Soal / Aspek', '', { type: 'number', max: 100, placeholder: 'Contoh: 15' })}
             ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
+            ${campuranBreakdownBox()}
             ${ui.selectField('tingkat_kesulitan', 'Tingkat Kesulitan / Fokus', DIFFICULTY_OPTIONS)}
             ${ui.field('year', 'Tahun Ajaran', '', { max: 40, placeholder: 'Contoh: 2026/2027' })}
           `,
@@ -312,7 +356,8 @@ export const asesmenCategory = {
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, false, isPaud, {
           jumlahSoal: params.jumlah_soal,
           instructions: params.instructions,
-          reference: params.reference
+          reference: params.reference,
+          params
         });
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 
@@ -369,6 +414,7 @@ ${bentukInstruction}
             ${ui.field('topic', 'Lingkup Materi / Jenis Ujian *', '', { required: true, max: 200, placeholder: 'Contoh: Kisi-Kisi SAS Ganjil' })}
             ${ui.field('jumlah_soal', 'Total Nomor Soal / Aspek', '', { type: 'number', max: 100, placeholder: 'Contoh: 25' })}
             ${ui.selectField('bentuk_soal', 'Bentuk Soal', BENTUK_SOAL_OPTIONS)}
+            ${campuranBreakdownBox()}
             ${ui.selectField('tingkat_kesulitan', 'Sebaran Level Kognitif', DIFFICULTY_OPTIONS)}
             ${ui.field('year', 'Tahun Ajaran', '', { max: 40, placeholder: 'Contoh: 2026/2027' })}
           `,
@@ -419,7 +465,8 @@ STRUKTUR WAJIB KISI-KISI PENULISAN SOAL:
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud, {
           jumlahSoal: params.jumlah_soal,
           instructions: params.instructions,
-          reference: params.reference
+          reference: params.reference,
+          params
         });
         const diffRule = isPaud ? buildDifficultyRule('', params.level, params.subject) : '';
 
@@ -481,7 +528,8 @@ ${bentukInstruction}
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud, {
           jumlahSoal: params.jumlah_soal,
           instructions: params.instructions,
-          reference: params.reference
+          reference: params.reference,
+          params
         });
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 
@@ -542,7 +590,8 @@ ${bentukInstruction}
         const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud, {
           jumlahSoal: params.jumlah_soal,
           instructions: params.instructions,
-          reference: params.reference
+          reference: params.reference,
+          params
         });
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 

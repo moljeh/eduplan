@@ -6728,3 +6728,40 @@ window.triggerAIImage = async function() {
     }
   });
 };
+
+// Sinkronisasi Kotak Rincian Dinamis untuk Bentuk Soal "Campuran"
+function syncCampuranBreakdownUI() {
+  const bentukEl = document.querySelector('[name="bentuk_soal"]');
+  const box = document.getElementById('campuranBreakdownBox');
+  if (!bentukEl || !box) return;
+
+  const isCampuran = bentukEl.value === 'Campuran';
+  box.style.display = isCampuran ? 'block' : 'none';
+
+  if (isCampuran) {
+    const inputs = box.querySelectorAll('.campuran-count-input');
+    let total = 0;
+    inputs.forEach((inp) => {
+      const val = parseInt(inp.value, 10);
+      if (Number.isFinite(val) && val > 0) total += val;
+    });
+
+    const badge = document.getElementById('campuranTotalBadge');
+    if (badge) badge.textContent = `Total: ${total} soal`;
+
+   const jumlahEl = document.querySelector('[name="jumlah_soal"]');
+    if (jumlahEl) jumlahEl.value = total > 0 ? total : '';
+  }
+}
+
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.name === 'bentuk_soal') {
+    syncCampuranBreakdownUI();
+  }
+});
+
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.classList.contains('campuran-count-input')) {
+    syncCampuranBreakdownUI();
+  }
+});
