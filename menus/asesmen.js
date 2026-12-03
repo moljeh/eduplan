@@ -31,6 +31,11 @@ function isPaudPraktikMode(bentukSoal) {
   return /praktik\s*\/\s*lisan/i.test(String(bentukSoal || ''));
 }
 
+function kunciJawabanTitle(subject) {
+  const clean = String(subject || '').trim().toUpperCase();
+  return clean ? `KUNCI JAWABAN ${clean}` : 'KUNCI JAWABAN';
+}
+
 function buildPaudSubjectRule(subject) {
   const s = String(subject || '').toLowerCase();
   if (/agama|pai|mengaji|hijaiyah|doa|surah|iqro|attanzil|budi\s*pekerti/i.test(s)) {
@@ -99,16 +104,18 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
         : '');
   const isianSpaceRule = isianPrompt(isStudentSheet, isPaud);
   const matchRule = isPaud
-    ? `Buat 5–6 pasangan saja agar halaman tetap rapi dan nyaman dikerjakan anak TK (kecuali jumlah diminta lebih sedikit). Setiap baris pasangan WAJIB memakai format "1. [Kiri] <==> [Kanan]" dengan bahasa yang jelas dan mudah dipahami anak TK (1–2 kata atau 1 huruf/angka/hijaiyah, misalnya: "1. Banyak apel merah <==> 3" atau "1. Huruf A <==> Apel" atau "1. Huruf ا <==> Huruf ب"). Di sisi kanan JANGAN memakai awalan huruf pilihan seperti "a. ", "b. ", atau "c. " — langsung tulis isi pasangannya saja. WAJIB MENGACAK urutan di sisi kanan agar tidak sejajar lurus dengan sisi kiri, dan JANGAN menulis kalimat "Petunjuk: Tariklah garis..." lagi jika di atas sudah ada petunjuk pengerjaan. JANGAN menyisipkan ilustrasi <svg> di dalam format menjodohkan ini agar baris pasangan tampil bersih dan tidak tumpang tindih.`
-    : `Setiap baris pasangan WAJIB memakai format: "1. [Pernyataan Kiri] <==> a. [Jawaban Kanan]" dengan urutan kanan diacak.`;
+    ? `Buat 5–6 pasangan saja agar halaman tetap rapi dan nyaman dikerjakan anak TK (kecuali jumlah diminta lebih sedikit). Setiap baris pasangan WAJIB memakai format "[Nomor]. [Kiri] <==> [Kanan]" dengan bahasa yang jelas dan mudah dipahami anak TK (1–2 kata atau 1 huruf/angka/hijaiyah, misalnya: "Banyak apel merah <==> 3" atau "Huruf A <==> Apel" atau "Huruf ا <==> Huruf ب"). Di sisi kanan JANGAN memakai awalan huruf pilihan seperti "a. ", "b. ", atau "c. " — langsung tulis isi pasangannya saja. WAJIB MENGACAK urutan di sisi kanan agar tidak sejajar lurus dengan sisi kiri, dan JANGAN menulis kalimat "Petunjuk: Tariklah garis..." lagi jika di atas sudah ada petunjuk pengerjaan. JANGAN menyisipkan ilustrasi <svg> di dalam format menjodohkan ini agar baris pasangan tampil bersih dan tidak tumpang tindih.`
+    : `Setiap baris pasangan WAJIB memakai format: "[Nomor]. [Pernyataan Kiri] <==> a. [Jawaban Kanan]" dengan urutan kanan diacak.`;
 
   if (bentuk === 'Campuran') {
-    return `STRUKTUR BENTUK SOAL (CAMPURAN):
+    return `STRUKTUR BENTUK SOAL (CAMPURAN — PENOMORAN WAJIB BERURUTAN TERUS DARI AWAL SAMPAI AKHIR):
+- ATURAN UTAMA PENOMORAN: Jangan mengulang nomor dari 1 di tiap bagian. Nomor soal WAJIB berlanjut terus berurutan dari BAGIAN A sampai BAGIAN D (contoh: jika Bagian A berakhir di nomor 10, maka Bagian B mulai dari 11, Bagian C mulai dari nomor setelah Bagian B, dan Bagian D mulai dari nomor setelah Bagian C). Aturan ini berlaku untuk semua kelas dan semua mata pelajaran.
 - Bagi seluruh soal secara proporsional sesuai jumlah soal menjadi 4 bagian: BAGIAN A: PILIHAN GANDA, BAGIAN B: MENJODOHKAN, BAGIAN C: ISIAN SINGKAT, dan BAGIAN D: URAIAN.
 - ${pgRule}
-- Khusus BAGIAN B (Menjodohkan), tuliskan petunjuk persis: "Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!" (JANGAN menyebut simbol <==> di dalam teks petunjuk). ${matchRule}
-- Untuk BAGIAN C (Isian Singkat), ${isianSpaceRule}
-- Untuk BAGIAN D (Uraian), susun pertanyaan bernomor urut.${uraianSpaceRule}`;
+- Khusus BAGIAN B (Menjodohkan), tuliskan petunjuk persis: "Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!" (JANGAN menyebut simbol <==> di dalam teks petunjuk). Gunakan nomor urut yang melanjutkan nomor soal sebelumnya (bukan mulai dari 1), dan ${matchRule}
+- Untuk BAGIAN C (Isian Singkat), lanjutkan nomor urut soal dari bagian sebelumnya, lalu ${isianSpaceRule}
+- Untuk BAGIAN D (Uraian), lanjutkan nomor urut soal dari bagian sebelumnya, susun pertanyaan bernomor urut.${uraianSpaceRule}
+- Pastikan nomor pada bagian KUNCI JAWABAN juga memakai nomor urut soal yang sama persis dengan daftar soal di atas.`;
   }
   if (bentuk === 'Menjodohkan') {
     return `STRUKTUR BENTUK SOAL (MENJODOHKAN):
@@ -134,7 +141,7 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
 - Buat SELURUH soal dalam bentuk ${bentuk} bernomor urut. JANGAN membuat bagian Pilihan Ganda.`;
 }
 
-const PENSKORAN_BLOCK = `PEDOMAN PENSKORAN DAN CARA PENILAIAN (wajib diletakkan tepat di bawah KUNCI JAWABAN):
+const PENSKORAN_BLOCK = `PEDOMAN PENSKORAN DAN CARA PENILAIAN (wajib diletakkan tepat di bawah bagian KUNCI JAWABAN):
 1. Tulis baris "1. Tabel Rincian Skor", lalu tepat di bawahnya WAJIB sajikan tabel Markdown utuh (DILARANG memakai tanda bullet - atau * di depan baris tabel) dengan format persis:
 | Jenis Soal | Jumlah Soal | Skor per Soal | Skor Maksimal |
 | --- | --- | --- | --- |
@@ -228,9 +235,10 @@ ${bentukInstruction}
 4. ${signRule}`;
         }
 
+        const kunciTitle = kunciJawabanTitle(params.subject);
         const kunciRule = isPaud && params.bentuk_soal === 'Menjodohkan'
-          ? 'KUNCI JAWABAN — tuliskan pasangan jawaban yang benar secara ringkas per nomor (contoh: "1. Banyak apel merah = 3"), JANGAN mengulang tabel tarik garis.'
-          : 'KUNCI JAWABAN DAN PEMBAHASAN — tuliskan kunci jawaban lengkap dengan pembahasan singkat tiap nomor.';
+          ? `${kunciTitle} — tuliskan pasangan jawaban yang benar secara ringkas per nomor (contoh: "1. Banyak apel merah = 3"), JANGAN mengulang tabel tarik garis.`
+          : `${kunciTitle} DAN PEMBAHASAN — tuliskan kunci jawaban lengkap dengan pembahasan singkat tiap nomor.`;
 
         return `${baseRule}
 ${diffRule}
@@ -238,7 +246,7 @@ STRUKTUR WAJIB BANK SOAL (DOKUMEN GURU):
 1. A. IDENTITAS BANK SOAL — tulis sebagai daftar singkat (Nama Penyusun, Instansi, Mata Pelajaran, Fase / Kelas, Lingkup Materi, Tahun Ajaran, Jumlah Soal, Bentuk Soal).
 2. B. DAFTAR BUTIR SOAL — susun seluruh soal bernomor urut sesuai aturan berikut (JANGAN menyisipkan kunci jawaban di bawah tiap butir soal):
 ${bentukInstruction}
-3. ${signRule} (letakkan tepat di akhir B. DAFTAR BUTIR SOAL, sebelum KUNCI JAWABAN agar kunci jawaban & penskoran mulai pada halaman baru).
+3. ${signRule} (letakkan tepat di akhir B. DAFTAR BUTIR SOAL, sebelum bagian kunci jawaban agar kunci jawaban & penskoran mulai pada halaman baru).
 4. ${kunciRule}
 5. ${PENSKORAN_BLOCK}`;
       }
@@ -332,9 +340,10 @@ ${bentukInstruction}
 4. ${PAUD_PRAKTIK_PENILAIAN_BLOCK}`;
         }
 
+        const baseKunciTitle = kunciJawabanTitle(params.subject);
         const kunciHeading = isPaud && params.bentuk_soal === 'Menjodohkan'
-          ? 'KUNCI JAWABAN (tuliskan pasangan jawaban yang benar secara ringkas per nomor, JANGAN mengulang tabel tarik garis)'
-          : 'KUNCI JAWABAN';
+          ? `${baseKunciTitle} (tuliskan pasangan jawaban yang benar secara ringkas per nomor, JANGAN mengulang tabel tarik garis)`
+          : baseKunciTitle;
 
         return `${baseRule}
 ${diffRule}
@@ -346,7 +355,7 @@ STRUKTUR WAJIB ASESMEN DIAGNOSTIK (LEMBAR SISWA):
 3. BAGIAN B: ASESMEN KOGNITIF AWAL — susun soal prasyarat ${isPaud ? 'yang jelas, mudah dipahami, dan ramah anak usia 4–6 tahun' : 'dari mudah ke sedang'} untuk memetakan kemampuan dasar siswa sesuai aturan berikut:
 ${bentukInstruction}
 4. Buat bagian terpisah di paling bawah berjudul "${kunciHeading}".
-5. Tepat di bawah KUNCI JAWABAN, buat subjudul "PANDUAN PEMETAAN DAN TINDAK LANJUT" berisi tabel Markdown 3 kelompok (Paham Utuh, Paham Sebagian, Belum Paham) dengan kolom: | No | Kategori Pemahaman | Kriteria Skor | Rencana Tindak Lanjut / Diferensiasi |.`;
+5. Tepat di bawah bagian kunci jawaban, buat subjudul "PANDUAN PEMETAAN DAN TINDAK LANJUT" berisi tabel Markdown 3 kelompok (Paham Utuh, Paham Sebagian, Belum Paham) dengan kolom: | No | Kategori Pemahaman | Kriteria Skor | Rencana Tindak Lanjut / Diferensiasi |.`;
       }
     },
 
@@ -388,9 +397,10 @@ ${bentukInstruction}
 3. ${PAUD_PRAKTIK_PENILAIAN_BLOCK}`;
         }
 
+        const baseKunciTitle = kunciJawabanTitle(params.subject);
         const kunciHeading = isPaud && params.bentuk_soal === 'Menjodohkan'
-          ? 'KUNCI JAWABAN (tuliskan pasangan jawaban yang benar secara ringkas per nomor, JANGAN mengulang tabel tarik garis)'
-          : 'KUNCI JAWABAN';
+          ? `${baseKunciTitle} (tuliskan pasangan jawaban yang benar secara ringkas per nomor, JANGAN mengulang tabel tarik garis)`
+          : baseKunciTitle;
 
         return `${baseRule}
 ${diffRule}
@@ -400,7 +410,7 @@ STRUKTUR WAJIB ASESMEN FORMATIF (LEMBAR UJIAN SISWA):
 1. Langsung mulai dari "PETUNJUK PENGERJAAN:" (maksimal 3 poin singkat${isPaud ? ', ramah anak, dan sebutkan guru membacakan soal secara lisan' : ''}).
 2. Lanjutkan langsung ke daftar soal sesuai aturan berikut:
 ${bentukInstruction}
-3. Pisahkan SOAL dan KUNCI JAWABAN: tuliskan SELURUH soal dulu sampai nomor terakhir, JANGAN menyisipkan kunci jawaban di bawah tiap soal.
+3. Pisahkan SOAL dan kunci jawaban: tuliskan SELURUH soal dulu sampai nomor terakhir, JANGAN menyisipkan kunci jawaban di bawah tiap soal.
 4. Buat bagian baru berjudul "${kunciHeading}" di paling bawah dokumen.
 5. ${PENSKORAN_BLOCK}`;
       }
@@ -444,9 +454,10 @@ ${bentukInstruction}
 3. ${PAUD_PRAKTIK_PENILAIAN_BLOCK}`;
         }
 
+        const baseKunciTitle = kunciJawabanTitle(params.subject);
         const kunciHeading = isPaud && params.bentuk_soal === 'Menjodohkan'
-          ? 'KUNCI JAWABAN (tuliskan pasangan jawaban yang benar secara ringkas per nomor, JANGAN mengulang tabel tarik garis)'
-          : 'KUNCI JAWABAN';
+          ? `${baseKunciTitle} (tuliskan pasangan jawaban yang benar secara ringkas per nomor, JANGAN mengulang tabel tarik garis)`
+          : baseKunciTitle;
 
         return `${baseRule}
 ${diffRule}
@@ -456,7 +467,7 @@ STRUKTUR WAJIB ASESMEN SUMATIF (LEMBAR UJIAN SISWA):
 1. Langsung mulai dari "PETUNJUK PENGERJAAN:" (maksimal 3 poin singkat${isPaud ? ', ramah anak, dan sebutkan guru membacakan soal secara lisan' : ''}).
 2. Lanjutkan langsung ke daftar soal sesuai aturan berikut:
 ${bentukInstruction}
-3. Pisahkan SOAL dan KUNCI JAWABAN: tuliskan SELURUH soal dulu sampai nomor terakhir, JANGAN menyisipkan kunci jawaban di bawah tiap soal.
+3. Pisahkan SOAL dan kunci jawaban: tuliskan SELURUH soal dulu sampai nomor terakhir, JANGAN menyisipkan kunci jawaban di bawah tiap soal.
 4. Buat bagian baru berjudul "${kunciHeading}" di paling bawah dokumen.
 5. ${PENSKORAN_BLOCK}`;
       }
