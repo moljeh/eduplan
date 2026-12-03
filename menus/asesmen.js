@@ -36,6 +36,64 @@ function kunciJawabanTitle(subject) {
   return clean ? `KUNCI JAWABAN ${clean}` : 'KUNCI JAWABAN';
 }
 
+function extractCampuranBreakdown(jumlahSoal, extraText = '') {
+  const text = String(extraText || '');
+  const pick = (patterns) => {
+    for (const re of patterns) {
+      const m = text.match(re);
+      if (m && m[1]) return parseInt(m[1], 10);
+    }
+    return null;
+  };
+
+  const pg = pick([
+    /(\d+)\s*(?:soal\s*)?(?:pilihan\s*ganda|pg\b)/i,
+    /(?:pilihan\s*ganda|pg\b)\s*[:=]?\s*(\d+)/i
+  ]);
+  const match = pick([
+    /(\d+)\s*(?:soal\s*)?menjodohkan/i,
+    /menjodohkan\s*[:=]?\s*(\d+)/i
+  ]);
+  const isian = pick([
+    /(\d+)\s*(?:soal\s*)?(?:isian\s*singkat|isian\b)/i,
+    /(?:isian\s*singkat|isian\b)\s*[:=]?\s*(\d+)/i
+  ]);
+  const uraian = pick([
+    /(\d+)\s*(?:soal\s*)?(?:uraian|esai|essay)/i,
+    /(?:uraian|esai|essay)\s*[:=]?\s*(\d+)/i
+  ]);
+
+  const hasExplicit = [pg, match, isian, uraian].some((n) => Number.isFinite(n) && n > 0);
+  if (hasExplicit) {
+    const cPg = pg || 0;
+    const cMatch = match || 0;
+    const cIsian = isian || 0;
+    const cUraian = uraian || 0;
+    const total = cPg + cMatch + cIsian + cUraian;
+    return {
+      hasExplicit: true,
+      pg: cPg,
+      match: cMatch,
+      isian: cIsian,
+      uraian: cUraian,
+      total
+    };
+  }
+
+  const total = parseInt(jumlahSoal, 10);
+  if (Number.isFinite(total) && total > 0) {
+    return {
+      hasExplicit: false,
+      total
+    };
+  }
+
+  return {
+    hasExplicit: false,
+    total: null
+  };
+}
+
 function buildPaudSubjectRule(subject) {
   const s = String(subject || '').toLowerCase();
   if (/agama|pai|mengaji|hijaiyah|doa|surah|iqro|attanzil|budi\s*pekerti/i.test(s)) {
@@ -80,7 +138,7 @@ function isianPrompt(isStudentSheet, isPaud = false) {
     : 'gunakan titik-titik ("...........") untuk menandai bagian yang harus diisi peserta didik.';
 }
 
-function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, isPaud = false) {
+function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, isPaud = false, extraContext = {}) {
   const bentuk = bentukSoal || 'Pilihan Ganda';
 
   if (isPaudPraktikMode(bentuk)) {
@@ -105,17 +163,46 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
   const isianSpaceRule = isianPrompt(isStudentSheet, isPaud);
   const matchRule = isPaud
     ? `Buat 5–6 pasangan saja agar halaman tetap rapi dan nyaman dikerjakan anak TK (kecuali jumlah diminta lebih sedikit). Setiap baris pasangan WAJIB memakai format "[Nomor]. [Kiri] <==> [Kanan]" dengan bahasa yang jelas dan mudah dipahami anak TK (1–2 kata atau 1 huruf/angka/hijaiyah, misalnya: "Banyak apel merah <==> 3" atau "Huruf A <==> Apel" atau "Huruf ا <==> Huruf ب"). Di sisi kanan JANGAN memakai awalan huruf pilihan seperti "a. ", "b. ", atau "c. " — langsung tulis isi pasangannya saja. WAJIB MENGACAK urutan di sisi kanan agar tidak sejajar lurus dengan sisi kiri, dan JANGAN menulis kalimat "Petunjuk: Tariklah garis..." lagi jika di atas sudah ada petunjuk pengerjaan. JANGAN menyisipkan ilustrasi <svg> di dalam format menjodohkan ini agar baris pasangan tampil bersih dan tidak tumpang tindih.`
-    : `Setiap baris pasangan WAJIB memakai format: "[Nomor]. [Pernyataan Kiri] <==> a. [Jawaban Kanan]" dengan urutan kanan diacak.`;
+    : `SETIAP baris pasangan WAJIB memakai format: "[Nomor]. [Pernyataan Kiri] <==> a. [Jawaban Kanan]" dengan urutan kanan diacak. JANGAN ada satu pun baris menjodohkan yang melewatkan simbol <==> atau menulis huruf pilihan di luar format tersebut agar seluruh baris menjodohkan tercetak seragam.`;
 
   if (bentuk === 'Campuran') {
+    const breakdown = extractCampuranBreakdown(
+      extraContext.jumlahSoal,
+      `${extraContext.instructions || ''} ${extraContext.reference || ''}`
+    );
+
+    let countGuide = '- Bagi seluruh soal secara proporsional sesuai jumlah soal menjadi 4 bagian: BAGIAN A: PILIHAN GANDA, BAGIAN B: MENJODOHKAN, BAGIAN C: ISIAN SINGKAT, dan BAGIAN D: URAIAN.';
+    if (breakdown.hasExplicit) {
+      const startA = 1;
+      const endA = breakdown.pg;
+      const startB = endA + 1;
+      const endB = endA + breakdown.match;
+      const startC = endB + 1;
+      const endC = endB + breakdown.isian;
+      const startD = endC + 1;
+      const endD = endC + breakdown.uraian;
+
+      const lines = [];
+      if (breakdown.pg > 0) lines.push(`BAGIAN A: PILIHAN GANDA = tepat ${breakdown.pg} soal (nomor ${startA} s.d. ${endA})`);
+      if (breakdown.match > 0) lines.push(`BAGIAN B: MENJODOHKAN = tepat ${breakdown.match} soal (nomor ${startB} s.d. ${endB})`);
+      if (breakdown.isian > 0) lines.push(`BAGIAN C: ISIAN SINGKAT = tepat ${breakdown.isian} soal (nomor ${startC} s.d. ${endC})`);
+      if (breakdown.uraian > 0) lines.push(`BAGIAN D: URAIAN = tepat ${breakdown.uraian} soal (nomor ${startD} s.d. ${endD})`);
+
+      countGuide = `- JUMLAH PER BAGIAN WAJIB TEPAT SESUAI RINCIAN BERIKUT (TOTAL ${endD} SOAL):
+  * ${lines.join('\n  * ')}
+- JANGAN menambah atau mengurangi jumlah soal pada tiap bagian di atas.`;
+    } else if (breakdown.total) {
+      countGuide = `- Bagi tepat ${breakdown.total} soal secara proporsional ke dalam 4 bagian: BAGIAN A: PILIHAN GANDA, BAGIAN B: MENJODOHKAN, BAGIAN C: ISIAN SINGKAT, dan BAGIAN D: URAIAN (total seluruh butir harus sama dengan ${breakdown.total}).`;
+    }
+
     return `STRUKTUR BENTUK SOAL (CAMPURAN — PENOMORAN WAJIB BERURUTAN TERUS DARI AWAL SAMPAI AKHIR):
-- ATURAN UTAMA PENOMORAN: Jangan mengulang nomor dari 1 di tiap bagian. Nomor soal WAJIB berlanjut terus berurutan dari BAGIAN A sampai BAGIAN D (contoh: jika Bagian A berakhir di nomor 10, maka Bagian B mulai dari 11, Bagian C mulai dari nomor setelah Bagian B, dan Bagian D mulai dari nomor setelah Bagian C). Aturan ini berlaku untuk semua kelas dan semua mata pelajaran.
-- Bagi seluruh soal secara proporsional sesuai jumlah soal menjadi 4 bagian: BAGIAN A: PILIHAN GANDA, BAGIAN B: MENJODOHKAN, BAGIAN C: ISIAN SINGKAT, dan BAGIAN D: URAIAN.
+- ATURAN UTAMA PENOMORAN: Jangan mengulang nomor dari 1 di tiap bagian. Nomor soal WAJIB berlanjut terus berurutan dari BAGIAN A sampai BAGIAN D untuk semua kelas dan semua mata pelajaran.
+${countGuide}
 - ${pgRule}
-- Khusus BAGIAN B (Menjodohkan), tuliskan petunjuk persis: "Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!" (JANGAN menyebut simbol <==> di dalam teks petunjuk). Gunakan nomor urut yang melanjutkan nomor soal sebelumnya (bukan mulai dari 1), dan ${matchRule}
+- Khusus BAGIAN B (Menjodohkan), tuliskan petunjuk persis: "Petunjuk: Tariklah garis untuk memasangkan pernyataan di sebelah kiri dengan jawaban yang tepat di sebelah kanan!" (JANGAN menyebut simbol <==> di dalam teks petunjuk). Gunakan nomor urut yang melanjutkan nomor soal sebelumnya, dan ${matchRule}
 - Untuk BAGIAN C (Isian Singkat), lanjutkan nomor urut soal dari bagian sebelumnya, lalu ${isianSpaceRule}
 - Untuk BAGIAN D (Uraian), lanjutkan nomor urut soal dari bagian sebelumnya, susun pertanyaan bernomor urut.${uraianSpaceRule}
-- Pastikan nomor pada bagian KUNCI JAWABAN juga memakai nomor urut soal yang sama persis dengan daftar soal di atas.`;
+- Pastikan nomor pada bagian KUNCI JAWABAN juga memakai nomor urut soal yang sama persis dengan daftar soal di atas (dari nomor 1 sampai nomor soal terakhir).`;
   }
   if (bentuk === 'Menjodohkan') {
     return `STRUKTUR BENTUK SOAL (MENJODOHKAN):
@@ -173,7 +260,7 @@ function buildStudentExamForm(ui, { countPlaceholder = 'Contoh: 10', showDifficu
     `,
     textareas: `
       ${ui.textarea('reference', 'Indikator Soal / Kisi-kisi / Teks Bacaan / Ayat', ui.refPlaceholder)}
-      ${ui.textarea('instructions', 'Instruksi Khusus', 'Contoh: Buat soal kontekstual, sertakan kunci jawaban dan pedoman penskoran di akhir.')}
+      ${ui.textarea('instructions', 'Instruksi Khusus', 'Contoh: 15 pilihan ganda, 5 menjodohkan, 5 isian, 5 uraian; sertakan kunci jawaban dan pedoman penskoran.')}
     `
   };
 }
@@ -221,7 +308,11 @@ export const asesmenCategory = {
       buildPrompt({ params, baseRule, signRule, opsiPG }) {
         const isPaud = isPaudTkLevel(params.level);
         const isPraktik = isPaudPraktikMode(params.bentuk_soal);
-        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, false, isPaud);
+        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, false, isPaud, {
+          jumlahSoal: params.jumlah_soal,
+          instructions: params.instructions,
+          reference: params.reference
+        });
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 
         if (isPraktik) {
@@ -324,7 +415,11 @@ STRUKTUR WAJIB KISI-KISI PENULISAN SOAL:
       buildPrompt({ params, baseRule, opsiPG }) {
         const isPaud = isPaudTkLevel(params.level);
         const isPraktik = isPaudPraktikMode(params.bentuk_soal);
-        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
+        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud, {
+          jumlahSoal: params.jumlah_soal,
+          instructions: params.instructions,
+          reference: params.reference
+        });
         const diffRule = isPaud ? buildDifficultyRule('', params.level, params.subject) : '';
 
         if (isPraktik) {
@@ -382,7 +477,11 @@ ${bentukInstruction}
       buildPrompt({ params, baseRule, opsiPG }) {
         const isPaud = isPaudTkLevel(params.level);
         const isPraktik = isPaudPraktikMode(params.bentuk_soal);
-        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
+        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud, {
+          jumlahSoal: params.jumlah_soal,
+          instructions: params.instructions,
+          reference: params.reference
+        });
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 
         if (isPraktik) {
@@ -439,7 +538,11 @@ ${bentukInstruction}
       buildPrompt({ params, baseRule, opsiPG }) {
         const isPaud = isPaudTkLevel(params.level);
         const isPraktik = isPaudPraktikMode(params.bentuk_soal);
-        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud);
+        const bentukInstruction = buildBentukSoalInstruction(params.bentuk_soal, opsiPG, true, isPaud, {
+          jumlahSoal: params.jumlah_soal,
+          instructions: params.instructions,
+          reference: params.reference
+        });
         const diffRule = buildDifficultyRule(params.tingkat_kesulitan, params.level, params.subject);
 
         if (isPraktik) {
