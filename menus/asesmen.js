@@ -114,10 +114,11 @@ function buildPaudSubjectRule(subject) {
 
 function buildDifficultyRule(tingkatKesulitan, level, subject = '') {
   if (isPaudTkLevel(level)) {
-    return `ATURAN MUTLAK JENJANG PAUD / TK / RA (USIA 4–6 TAHUN — JELAS, RAPI, & SANGAT MUDAH):
+    return `ATURAN MUTLAK JENJANG PAUD / TK / RA (USIA 4–6 TAHUN — BERGAMBAR & RAMAH ANAK BELUM LANCAR BACA-TULIS):
 - DILARANG KERAS membuat soal sulit, berbelit, soal HOTS (C4–C6), soal cerita panjang, penalaran abstrak, teka-teki rumit, atau hitungan di atas 10 (kecuali diminta langsung di instruksi khusus).
-- Semua materi/soal WAJIB mudah dipahami anak usia 4–6 tahun, menggunakan kosakata sehari-hari yang jelas, dan nyaman dibacakan/dibimbing oleh guru.
-- Gunakan kalimat singkat (maksimal 5–8 kata) dan susunan yang rapi serta profesional.
+- Ingat bahwa anak TK belum lancar membaca dan menulis: buat soal yang dibacakan guru secara lisan, sertakan ilustrasi <svg> sederhana pada SETIAP butir soal, dan rancang respon anak cukup dengan menunjuk/menyebut lisan, melingkari/mewarnai, menarik garis, atau menulis 1 angka/huruf/tanda saja (JANGAN menyuruh anak menulis kalimat atau kata panjang).
+- Batasi jumlah butir pada lembar kerja TK maksimal 4–6 butir agar luas, jelas, dan tidak melelahkan.
+- Gunakan kalimat super singkat (maksimal 5–7 kata) dengan kosakata sehari-hari yang jelas.
 ${buildPaudSubjectRule(subject)}`;
   }
 
@@ -131,7 +132,7 @@ ${buildPaudSubjectRule(subject)}`;
 
 function isianPrompt(isStudentSheet, isPaud = false) {
   if (isPaud) {
-    return 'buat pertanyaan singkat dan jelas (4–7 kata) yang mudah dipahami anak TK, dengan jawaban singkat (1 kata atau angka 1–10), lalu akhiri dengan titik-titik (".......................") agar guru dapat membacakan atau membimbing anak menjawab. Jika topiknya penjumlahan/pengurangan sederhana, boleh sertakan 1 ilustrasi <svg width="440" height="68" viewBox="0 0 440 68" style="max-width:100%;height:auto;display:block;margin:6px 0;"> yang rapi dengan kotak kiri (x="16", lebar 120), tanda + atau - (x="152"), kotak kanan (x="176", lebar 120), tanda = (x="312"), dan kotak hasil kosong (x="336", lebar 64) menggunakan <rect> dan <circle> dengan jarak aman agar tidak saling bertumpuk.';
+    return 'buat pertanyaan super pendek (4–7 kata) yang dibacakan guru, dengan jawaban singkat berupa 1 angka (1–10), 1 huruf, atau 1 kata pendek, akhiri dengan titik-titik pendek ("............."), dan WAJIB sertakan 1 ilustrasi <svg width="420" height="80" viewBox="0 0 420 80" style="max-width:100%;height:auto;display:block;margin:6px 0;"> yang rapi dan jelas (menggunakan <rect>, <circle>, <ellipse>, <polygon>, <line> dengan koordinat terpisah agar tidak saling bertumpuk).';
   }
   return isStudentSheet
     ? 'akhiri setiap pernyataan/pertanyaan dengan titik-titik isian yang rapi ("...........................") agar siap ditulis tangan siswa.'
@@ -153,16 +154,16 @@ function buildBentukSoalInstruction(bentukSoal, opsiPG, isStudentSheet = true, i
   }
 
   const pgRule = isPaud
-    ? `Untuk Pilihan Ganda, gunakan kalimat pertanyaan singkat dan jelas (maksimal 5–8 kata) dan tuliskan tepat 3 pilihan jawaban ${opsiPG} pada baris terpisah; setiap pilihan WAJIB hanya 1–2 kata yang mudah dipahami anak TK (contoh: "A. Merah", "B. Biru", "C. Kuning").`
+    ? `Untuk Pilihan Ganda, gunakan kalimat pertanyaan super singkat (maksimal 5–7 kata) yang dibacakan guru, sertakan 1 ilustrasi <svg width="420" height="72" viewBox="0 0 420 72" style="max-width:100%;height:auto;display:block;margin:6px 0;"> sederhana per soal, dan tuliskan tepat 3 pilihan jawaban ${opsiPG} pada baris terpisah; setiap pilihan WAJIB hanya 1–2 kata atau 1 angka/huruf yang sangat mudah dilingkari anak TK (contoh: "A. Merah", "B. Biru", "C. Kuning").`
     : `Untuk Pilihan Ganda, tuliskan setiap opsi ${opsiPG} pada baris terpisah.`;
   const uraianSpaceRule = isPaud
-    ? ` Susun pertanyaan lisan yang jelas dan sederhana agar mudah dipahami anak usia 4–6 tahun dalam 1–3 kata (contoh: "Apa warna buah pisang yang sudah matang?").${isStudentSheet ? ' Sediakan 1 baris titik-titik singkat ("Jawaban: ............................................................").' : ''}`
+    ? ` Susun pertanyaan lisan super sederhana yang bisa dijawab anak usia 4–6 tahun dengan menunjuk gambar atau menjawab lisan singkat (1–2 kata/angka), sertakan 1 ilustrasi <svg width="420" height="72" viewBox="0 0 420 72" style="max-width:100%;height:auto;display:block;margin:6px 0;"> sederhana per soal, dan${isStudentSheet ? ' sediakan 1 baris titik-titik pendek ("Catatan guru / jawaban: .........................").' : ''}`
     : (isStudentSheet
         ? ` Di bawah setiap soal Uraian, sediakan 2 baris ruang tulis tangan: baris pertama "Jawaban: ........................................................................" dan baris kedua cukup titik-titik saja "...................................................................................." (JANGAN mengulang kata "Jawaban:" di baris kedua).`
         : '');
   const isianSpaceRule = isianPrompt(isStudentSheet, isPaud);
   const matchRule = isPaud
-    ? `Buat 5–6 pasangan saja agar halaman tetap rapi dan nyaman dikerjakan anak TK (kecuali jumlah diminta lebih sedikit). Setiap baris pasangan WAJIB memakai format "[Nomor]. [Kiri] <==> [Kanan]" dengan bahasa yang jelas dan mudah dipahami anak TK (1–2 kata atau 1 huruf/angka/hijaiyah, misalnya: "Banyak apel merah <==> 3" atau "Huruf A <==> Apel" atau "Huruf ا <==> Huruf ب"). Di sisi kanan JANGAN memakai awalan huruf pilihan seperti "a. ", "b. ", atau "c. " — langsung tulis isi pasangannya saja. WAJIB MENGACAK urutan di sisi kanan agar tidak sejajar lurus dengan sisi kiri, dan JANGAN menulis kalimat "Petunjuk: Tariklah garis..." lagi jika di atas sudah ada petunjuk pengerjaan. JANGAN menyisipkan ilustrasi <svg> di dalam format menjodohkan ini agar baris pasangan tampil bersih dan tidak tumpang tindih.`
+    ? `Buat 4–5 pasangan saja agar halaman tetap luas, jelas, dan nyaman untuk anak TK (kecuali jumlah diminta lebih sedikit). Setiap baris pasangan WAJIB memakai format "[Nomor]. [Kiri] <==> [Kanan]" dengan isi sangat singkat (1–2 kata atau 1 huruf/angka/hijaiyah, misalnya: "Bentuk lingkaran <==> 1" atau "Huruf A <==> Apel" atau "Huruf ا <==> Huruf ب"). Di sisi kanan JANGAN memakai awalan huruf pilihan seperti "a. ", "b. ", atau "c. " — langsung tulis isi pasangannya saja. WAJIB MENGACAK urutan di sisi kanan agar tidak sejajar lurus dengan sisi kiri, dan JANGAN menulis kalimat "Petunjuk: Tariklah garis..." lagi jika di atas sudah ada petunjuk pengerjaan. Sertakan juga 1 ilustrasi <svg width="420" height="80" viewBox="0 0 420 80" style="max-width:100%;height:auto;display:block;margin:6px 0;"> sederhana di atas daftar pasangan agar anak langsung mendapat gambaran visual.`
     : `SETIAP baris pasangan WAJIB memakai format: "[Nomor]. [Pernyataan Kiri] <==> a. [Jawaban Kanan]" dengan urutan kanan diacak. JANGAN ada satu pun baris menjodohkan yang melewatkan simbol <==> atau menulis huruf pilihan di luar format tersebut agar seluruh baris menjodohkan tercetak seragam.`;
 
   if (bentuk === 'Campuran') {
@@ -328,7 +329,7 @@ ${bentukInstruction}
 
         const kunciTitle = kunciJawabanTitle(params.subject);
         const kunciRule = isPaud && params.bentuk_soal === 'Menjodohkan'
-          ? `${kunciTitle} — tuliskan pasangan jawaban yang benar secara ringkas per nomor (contoh: "1. Banyak apel merah = 3"), JANGAN mengulang tabel tarik garis.`
+          ? `${kunciTitle} — tuliskan pasangan jawaban yang benar secara ringkas per nomor (contoh: "1. Bentuk lingkaran = 1"), JANGAN mengulang tabel tarik garis.`
           : `${kunciTitle} DAN PEMBAHASAN — tuliskan kunci jawaban lengkap dengan pembahasan singkat tiap nomor.`;
 
         return `${baseRule}
@@ -445,9 +446,9 @@ ${diffRule}
 STRUKTUR WAJIB ASESMEN DIAGNOSTIK (LEMBAR SISWA):
 - JANGAN menulis ulang judul dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetak kotak biodata siswa otomatis di atas.
 - JANGAN menulis blok tanda tangan "Mengetahui," karena ini adalah lembar pengerjaan siswa.
-1. Mulai dari "PETUNJUK PENGERJAAN:" (2–3 poin singkat, ramah, dan tidak mengintimidasi siswa${isPaud ? '; sebutkan bahwa guru membantu membacakan soal secara lisan' : ''}).
+1. Mulai dari "PETUNJUK PENGERJAAN:" (2–3 poin singkat, ramah, dan tidak mengintimidasi siswa${isPaud ? '; sebutkan bahwa guru membacakan soal secara lisan dan anak cukup menunjuk/melingkari/menjawab singkat tanpa perlu menulis kalimat panjang' : ''}).
 2. BAGIAN A: ASESMEN NON-KOGNITIF — 3–4 pertanyaan singkat dan santai mengenai perasaan, minat, serta kebiasaan/gaya belajar siswa di rumah maupun di kelas (sertakan pilihan ceklis atau titik-titik jawaban singkat).
-3. BAGIAN B: ASESMEN KOGNITIF AWAL — susun soal prasyarat ${isPaud ? 'yang jelas, mudah dipahami, dan ramah anak usia 4–6 tahun' : 'dari mudah ke sedang'} untuk memetakan kemampuan dasar siswa sesuai aturan berikut:
+3. BAGIAN B: ASESMEN KOGNITIF AWAL — susun soal prasyarat ${isPaud ? 'yang bergambar, jelas, mudah dipahami, dan ramah anak usia 4–6 tahun' : 'dari mudah ke sedang'} untuk memetakan kemampuan dasar siswa sesuai aturan berikut:
 ${bentukInstruction}
 4. Buat bagian terpisah di paling bawah berjudul "${kunciHeading}".
 5. Tepat di bawah bagian kunci jawaban, buat subjudul "PANDUAN PEMETAAN DAN TINDAK LANJUT" berisi tabel Markdown 3 kelompok (Paham Utuh, Paham Sebagian, Belum Paham) dengan kolom: | No | Kategori Pemahaman | Kriteria Skor | Rencana Tindak Lanjut / Diferensiasi |.`;
@@ -506,7 +507,7 @@ ${diffRule}
 STRUKTUR WAJIB ASESMEN FORMATIF (LEMBAR UJIAN SISWA):
 - JANGAN menulis ulang judul ujian/mapel/fase/topik dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetak kotak biodata siswa otomatis di atas.
 - JANGAN menulis blok tanda tangan "Mengetahui," karena ini adalah lembar pengerjaan siswa.
-1. Langsung mulai dari "PETUNJUK PENGERJAAN:" (maksimal 3 poin singkat${isPaud ? ', ramah anak, dan sebutkan guru membacakan soal secara lisan' : ''}).
+1. Langsung mulai dari "PETUNJUK PENGERJAAN:" (maksimal 3 poin singkat${isPaud ? ', ramah anak, dan sebutkan guru membacakan soal secara lisan serta anak cukup menunjuk/melingkari/menjawab singkat' : ''}).
 2. Lanjutkan langsung ke daftar soal sesuai aturan berikut:
 ${bentukInstruction}
 3. Pisahkan SOAL dan kunci jawaban: tuliskan SELURUH soal dulu sampai nomor terakhir, JANGAN menyisipkan kunci jawaban di bawah tiap soal.
@@ -567,7 +568,7 @@ ${diffRule}
 STRUKTUR WAJIB ASESMEN SUMATIF (LEMBAR UJIAN SISWA):
 - JANGAN menulis ulang judul ujian/mapel/fase/topik dan JANGAN menulis kolom biodata siswa (Nama, Kelas, No. Absen, Hari/Tanggal, Waktu) karena sistem sudah mencetak kotak biodata siswa otomatis di atas.
 - JANGAN menulis blok tanda tangan "Mengetahui," karena ini adalah lembar pengerjaan siswa.
-1. Langsung mulai dari "PETUNJUK PENGERJAAN:" (maksimal 3 poin singkat${isPaud ? ', ramah anak, dan sebutkan guru membacakan soal secara lisan' : ''}).
+1. Langsung mulai dari "PETUNJUK PENGERJAAN:" (maksimal 3 poin singkat${isPaud ? ', ramah anak, dan sebutkan guru membacakan soal secara lisan serta anak cukup menunjuk/melingkari/menjawab singkat' : ''}).
 2. Lanjutkan langsung ke daftar soal sesuai aturan berikut:
 ${bentukInstruction}
 3. Pisahkan SOAL dan kunci jawaban: tuliskan SELURUH soal dulu sampai nomor terakhir, JANGAN menyisipkan kunci jawaban di bawah tiap soal.
