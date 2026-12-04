@@ -563,9 +563,11 @@ function normalizeLooseTables(rawText) {
 function sanitizeDocumentLine(line, isExamDoc) {
   let out = String(line || '');
   // Perbaiki typo kapitalisasi pada judul petunjuk soal
-  
   out = out.replace(/\bpetunjukan\b/gi, 'PETUNJUK');
-  
+
+  // Ubah panah teks (->, -->, <-->) menjadi panah satu arah yang rapi (→)
+  out = out.replace(/\s*(?:<-->|-->|->)\s*/g, ' → ');
+
   // Sembunyikan label tingkat kesulitan/kognitif di awal soal pada lembar ujian/LKPD siswa
   if (isExamDoc) {
     out = out.replace(
@@ -899,13 +901,14 @@ ATURAN KHUSUS BAHASA INGGRIS PAUD–KELAS 3 (SANGAT MUDAH):
           `${subjectStr} ${params.topic || ''}`
         );
 
-        const svgInstruction = isVisualHeavySubject
+       const svgInstruction = isVisualHeavySubject
           ? `STANDAR ILUSTRASI 2D MINIMALIS GAYA BUKU CETAK MODERN:
-- Sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="320" height="190" viewBox="0 0 320 190">...</svg> pada butir soal atau materi yang membutuhkan visual 2D presisi (bangun datar/ruang, pecahan, garis bilangan, jam analog, diagram batang, rangkaian listrik, atau bagan berpanah).
-- DESAIN BERSIH MENYATU DENGAN KERTAS:
+- Sisipkan kode <svg xmlns="http://www.w3.org/2000/svg" width="320" height="140" viewBox="0 0 320 140">...</svg> HANYA pada butir soal yang benar-benar merujuk gambar (contoh: "Perhatikan gambar berikut!"). JANGAN menyisipkan gambar pada soal hafalan/konsep umum yang tidak membutuhkan visual.
+- POSISI WAJIB: Letakkan <svg> tepat di bawah kalimat pertanyaan dan SEBELUM opsi pilihan jawaban (A., B., C., D.). DILARANG KERAS meletakkan <svg> di bawah opsi D atau menggantung di antara dua nomor soal.
+- DESAIN BERSIH & PADAT MENYATU DENGAN KERTAS:
   1. DILARANG menggambar bingkai kotak luar atau latar abu-abu (<rect> pembungkus). Biarkan latar belakang transparan/putih bersih menyatu langsung dengan kertas.
-  2. Gunakan gaya vektor buku pelajaran modern yang minimalis: isi bangun dengan warna pastel lembut (biru muda #e0f2fe, hijau muda #dcfce7, kuning lembut #fef3c7, atau merah muda #fee2e2) dan garis tepi tegas rapi (stroke="#0f172a" stroke-width="2").
-  3. AREA AMAN: Letakkan seluruh objek dan label angka di dalam x=30 sampai 290 dan y=25 sampai 165 agar tidak ada teks/garis yang terpotong.
+  2. Sesuaikan tinggi height dan viewBox dengan bentuk objek (misalnya 320x100 untuk gambar mendatar seperti magnet/garis bilangan, atau 320x150 untuk bangun ruang/diagram) agar TIDAK ada ruang kosong lebar di atas maupun bawah gambar.
+  3. Gunakan gaya vektor buku pelajaran modern yang minimalis: isi bangun dengan warna pastel lembut (biru muda #e0f2fe, hijau muda #dcfce7, kuning lembut #fef3c7, atau merah muda #fee2e2) dan garis tepi tegas rapi (stroke="#0f172a" stroke-width="2").
   4. TIPOGRAFI PRESISI: Gunakan font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#0f172a" text-anchor="middle". Beri jarak yang cukup antara angka ukuran dan sisi bangun agar tidak pernah menumpuk.
   5. TANDA GEOMETRI: Jika menggambar bangun sama kaki/sama sisi/siku-siku, tambahkan tanda garis sama panjang kecil atau kotak sudut siku-siku yang presisi.
   6. KHUSUS PECAHAN / BAGIAN DIARSIR: Gambar setiap potongan sebagai elemen <path> atau <rect> TERPISAH. Isi bagian diarsir dengan #38bdf8 atau #60a5fa dan bagian kosong dengan #ffffff, bergaris tepi stroke="#0f172a" stroke-width="1.8", agar jumlah potongan 100% akurat.
