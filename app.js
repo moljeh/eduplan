@@ -1042,6 +1042,7 @@ ATURAN KHUSUS BAHASA INGGRIS PAUD–KELAS 3 (SANGAT MUDAH):
             level: readData.level || '',
             duration: readData.duration || '',
 			doc_date: readData.doc_date || '',
+            formInputs: readData.formInputs || null,
             updated: readData.updated,
             revision: readData.revision,
             deleted: readData.deleted,
@@ -1872,6 +1873,33 @@ async function renderGenerator(type, isBack = false) {
   const initialLevelSelect = document.getElementById('level-select');
   if (initialLevelSelect) syncDifficultyForLevel(initialLevelSelect.value);
   
+  if (state.editPromptValues) {
+    const saved = state.editPromptValues;
+    state.editPromptValues = null;
+    const formEl = document.querySelector('form[data-form="generate"]');
+    if (formEl) {
+      Object.entries(saved).forEach(([key, val]) => {
+        const el = formEl.elements[key];
+        if (!el || val == null) return;
+        if (el.type === 'checkbox') el.checked = Boolean(val);
+        else el.value = val;
+      });
+
+      const levelSelect = document.getElementById('level-select');
+      const customContainer = document.getElementById('custom-level-container');
+      const levelCustom = formEl.elements['level_custom'];
+      if (levelSelect && levelSelect.value === 'Lainnya / Umum') {
+        if (customContainer) customContainer.style.display = 'block';
+        if (levelCustom) levelCustom.required = true;
+      }
+
+      if (typeof syncCampuranBreakdownUI === 'function') {
+        syncCampuranBreakdownUI();
+      }
+      showToast('Isian perintah sebelumnya dimuat kembali. Silakan ubah lalu Generate ulang.');
+    }
+  }
+  
   if (state.tempReference) {
     setTimeout(() => {
       const referenceField = document.querySelector('textarea[name="reference"]');
@@ -1982,7 +2010,7 @@ async function generate(form) {
   const autoTitleMain = [menuName, params.subject, shortLevel].filter(Boolean).join(' ');
   const autoTitle = params.topic ? `${autoTitleMain} - ${params.topic}` : autoTitleMain;
 
-  const docData = {
+const docData = {
     id: '',
     owner: userIdentifier,
     title: autoTitle.slice(0, 180),
@@ -1992,6 +2020,7 @@ async function generate(form) {
     level: params.level || '',
     duration: params.duration || '',
     doc_date: params.doc_date ? formatIndoDate(params.doc_date) : '',
+    formInputs: values,
     created: Date.now(),
     updated: Date.now(),
     revision: 1,
@@ -2659,9 +2688,9 @@ function renderPaperPreview() {
         out.push(`<div style="margin:36px -${padX}px 28px -${padX}px; padding:12px 16px; background:#e2e8f0; border-top:1px solid #cbd5e1; border-bottom:1px solid #cbd5e1; box-shadow:inset 0 4px 8px rgba(15,23,42,0.07), inset 0 -4px 8px rgba(15,23,42,0.05); text-align:center; font-family:system-ui,-apple-system,sans-serif; font-size:11px; font-weight:700; letter-spacing:0.4px; color:#475569; text-transform:uppercase;">${breakLabel}</div>`);
       }
       out.push(`<h3 style="font-size:15px; font-weight:700; text-transform:uppercase; margin:18px 0 8px 0; color:#0f172a;">${formatInline(cleanRow)}</h3>`);
-    } else if (hasArabic) {
-      out.push(`<div dir="rtl" style="text-align:right; font-size:20px; line-height:1.9; margin:8px 0;">${formatInline(cleanRow)}</div>`);
-   } else if (listMatch) {
+   } else if (hasArabic && !listMatch && !/[a-zA-Z]{3,}/.test(cleanRow)) {
+      out.push(`<div class="arabic-block" dir="rtl">${formatInline(cleanRow)}</div>`);
+    } else if (listMatch) {
       const marker = (listMatch[1] === '-' || listMatch[1] === '*') ? '•' : listMatch[1];
       out.push(`<div style="display:flex; gap:8px; margin-bottom:6px; text-align:${isLeftAlign ? 'left' : 'justify'};"><span style="font-weight:700; min-width:22px;">${escapeHTML(marker)}</span><div style="flex:1;">${formatInline(listMatch[2])}</div></div>`);
     } else if (/^(?:Jawaban\s*:\s*)?\.{8,}$/i.test(cleanRow)) {
@@ -2677,10 +2706,10 @@ function renderPaperPreview() {
     }
   }
 
-  if (inTable) out.push('</tbody></table>');
+ if (inTable) out.push('</tbody></table>');
   flushPreviewKv();
   flushPreviewLetterMeta();
-  container.innerHTML = out.join('\n');
+  container.innerHTML = formatArabicTextInHtml(out.join('\n'));
   requestAnimationFrame(fitPaperPreview);
 }
 
@@ -3009,6 +3038,9 @@ function renderEditor() {
           </button>
           <button type="button" class="btn btn-outline" data-action="use-as-reference" title="Buat dokumen lanjutan dari isi ini">
             ✦ Rujukan AI
+          </button>
+          <button type="button" class="btn btn-outline" data-action="edit-prompt" title="Kembali ke form untuk mengubah perintah sebelumnya">
+            ✎ Edit Perintah
           </button>
         </div>
 
@@ -4672,13 +4704,15 @@ async function exportDocument(format) {
     if (inKvTable) htmlRows.push('</table></td></tr></table>');
     flushLetterMetaHtml();
 
-    const processedHTML = htmlRows.join('\n');
+   const processedHTML = formatArabicTextInHtml(htmlRows.join('\n'));
 
     const finalHTML = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
       <head>
         <meta charset="utf-8">
         <title>${title}</title>
+		<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+		
         <!--[if gte mso 9]>
         <xml>
           <w:WordDocument>
@@ -4766,6 +4800,19 @@ async function exportDocument(format) {
             margin-bottom: 4px;
             text-align: ${isLeftAlign ? 'left' : 'justify'};
           }
+		  
+		  .arabic-text {
+  font-family: 'Traditional Arabic', 'Amiri', 'Scheherazade New', serif;
+  font-size: 1.45em;
+  line-height: 2;
+  direction: rtl;
+  unicode-bidi: isolate;
+  display: inline-block;
+  vertical-align: middle;
+  padding: 0 2px;
+}
+		  
+		  
           @media print {
             body { width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             svg, img { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -6276,7 +6323,19 @@ async function onClick(event) {
     case 'delete-user': return deleteUser(data.id);
     case 'new-user': return renderUsers();
     case 'test-provider': return testProvider(data.id);
-case 'use-as-reference': 
+	
+	case 'edit-prompt': {
+      const docMeta = state.editor?.doc;
+      if (!docMeta || !docMeta.type) return;
+      state.editPromptValues = docMeta.formInputs || {
+        subject: docMeta.subject || '',
+        level_select: docMeta.level || '',
+        duration: docMeta.duration || ''
+      };
+      return renderGenerator(docMeta.type);
+    }
+	
+     case 'use-as-reference': 
       const rawText = document.querySelector('#editor-text').value;
       const docMetaRef = state.editor?.doc || {};
       const docTitleInput = document.querySelector('input[name="title"]')?.value || docMetaRef.title || '';
@@ -6765,3 +6824,14 @@ document.addEventListener('input', (e) => {
     syncCampuranBreakdownUI();
   }
 });
+
+
+function formatArabicTextInHtml(html) {
+  // Pisahkan tag HTML agar atribut/tag tidak ikut tersentuh regex
+  return String(html || '').replace(/(<[^>]+>)|([\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+(?:[\s\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF،؛؟ـ]*[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF])?)/g, (match, tag, arabic) => {
+    if (tag) return tag;
+    if (arabic) return `<span class="arabic-text" dir="rtl">${arabic}</span>`;
+    return match;
+  });
+}
+
