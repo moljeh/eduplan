@@ -2621,7 +2621,7 @@ function renderPaperPreview() {
       flushPreviewKv();
     }
 
-    // Menjodohkan (<==>)
+// Menjodohkan (<==>)
     const matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
     if (matchRow && !/^petunjuk/i.test(cleanRow)) {
       const items = [{ l: matchRow[1].trim(), r: matchRow[2].trim() }];
@@ -2633,13 +2633,20 @@ function renderPaperPreview() {
         if (nm && !/^petunjuk/i.test(nc)) { items.push({ l: nm[1].trim(), r: nm[2].trim() }); n++; }
         else break;
       }
+      const formatMatchCell = (str) => {
+        const m = String(str || '').match(/^(\d+\.|[a-z][\.\)])\s+(.+)$/i);
+        if (m) {
+          return `<div style="display:flex; gap:6px; align-items:flex-start;"><span style="min-width:24px; flex-shrink:0;">${escapeHTML(m[1])}</span><span style="flex:1;">${formatInline(m[2])}</span></div>`;
+        }
+        return formatInline(str);
+      };
       out.push(`<table style="width:100%; border-collapse:collapse; margin:10px 0 16px 0;">${items.map(it => `
         <tr>
-          <td style="width:40%; padding:8px 6px;">${formatInline(it.l)}</td>
-          <td style="width:4%; text-align:center;">■</td>
+          <td style="width:40%; padding:8px 6px; vertical-align:middle;">${formatMatchCell(it.l)}</td>
+          <td style="width:4%; text-align:center; vertical-align:middle;">■</td>
           <td style="width:14%;"></td>
-          <td style="width:4%; text-align:center;">■</td>
-          <td style="width:38%; padding:8px 6px;">${formatInline(it.r)}</td>
+          <td style="width:4%; text-align:center; vertical-align:middle;">■</td>
+          <td style="width:38%; padding:8px 6px; vertical-align:middle;">${formatMatchCell(it.r)}</td>
         </tr>`).join('')}</table>`);
       i = n - 1;
       continue;
@@ -2663,7 +2670,7 @@ function renderPaperPreview() {
       }
       if (mcItems.length >= 2) {
         const maxLen = Math.max(...mcItems.map(it => it.text.replace(/\*\*/g, '').length));
-        const cols = (maxLen <= 18 && mcItems.length <= 4) ? mcItems.length : (maxLen <= 42 ? 2 : 1);
+        const cols = (maxLen <= 12 && mcItems.length <= 4) ? mcItems.length : (maxLen <= 42 ? 2 : 1);
         out.push(`<div style="display:grid; grid-template-columns:repeat(${cols}, minmax(0,1fr)); gap:4px 16px; margin:4px 0 14px 26px;">
           ${mcItems.map(it => `<div><strong>${it.label}</strong> ${formatInline(it.text)}</div>`).join('')}
         </div>`);
@@ -3804,7 +3811,7 @@ async function buildNativeDocx(cfg) {
       flushKv();
     }
 
-    // Soal Menjodohkan (<==>)
+// Soal Menjodohkan (<==>)
     const matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
     if (matchRow && !/^petunjuk/i.test(cleanRow)) {
       const matchItems = [{ left: matchRow[1].trim(), right: matchRow[2].trim() }];
@@ -3819,6 +3826,18 @@ async function buildNativeDocx(cfg) {
         } else break;
       }
 
+      const makeMatchParagraph = (text) => {
+        const m = String(text || '').match(/^(\d+\.|[a-z][\.\)])\s+(.+)$/i);
+        if (m) {
+          return new Paragraph({
+            indent: { left: 360, hanging: 360 },
+            spacing: { after: 0 },
+            children: [new TextRun({ text: `${m[1]} `, font: FONT, size: 24 }), ...parseInlineRuns(m[2])]
+          });
+        }
+        return new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(text) });
+      };
+
       const mLeft = Math.floor(PAGE_W * 0.38);
       const mGap = Math.floor(PAGE_W * 0.20);
       const mRight = PAGE_W - mLeft - mGap - 720;
@@ -3830,11 +3849,11 @@ async function buildNativeDocx(cfg) {
         rows: matchItems.map(item => new TableRow({
           cantSplit: true,
           children: [
-            new TableCell({ width: { size: mCols[0], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 120, right: 60 }, children: [new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(item.left) })] }),
+            new TableCell({ width: { size: mCols[0], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 120, right: 60 }, children: [makeMatchParagraph(item.left)] }),
             new TableCell({ width: { size: mCols[1], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '■', font: FONT, size: 18 })] })] }),
             new TableCell({ width: { size: mCols[2], type: WidthType.DXA }, borders: NO_BORDERS, children: [new Paragraph({ spacing: { after: 0 }, children: [] })] }),
             new TableCell({ width: { size: mCols[3], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '■', font: FONT, size: 18 })] })] }),
-            new TableCell({ width: { size: mCols[4], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 60, right: 60 }, children: [new Paragraph({ spacing: { after: 0 }, children: parseInlineRuns(item.right) })] })
+            new TableCell({ width: { size: mCols[4], type: WidthType.DXA }, borders: NO_BORDERS, verticalAlign: VerticalAlign.CENTER, margins: { top: 100, bottom: 100, left: 60, right: 60 }, children: [makeMatchParagraph(item.right)] })
           ]
         }))
       }));
@@ -3865,7 +3884,7 @@ async function buildNativeDocx(cfg) {
 
       if (mcItems.length >= 2) {
         const maxLen = Math.max(...mcItems.map(it => it.text.replace(/\*\*/g, '').length));
-        const cols = (maxLen <= 18 && mcItems.length <= 4) ? mcItems.length : (maxLen <= 42 ? 2 : 1);
+        const cols = (maxLen <= 12 && mcItems.length <= 4) ? mcItems.length : (maxLen <= 42 ? 2 : 1);
 
         if (cols === 1) {
           mcItems.forEach(it => {
@@ -4532,7 +4551,7 @@ async function exportDocument(format) {
           inKvTable = false;
         }
 
-        // --- PENATA OTOMATIS SOAL MENJODOHKAN (TARIK GARIS) ---
+// --- PENATA OTOMATIS SOAL MENJODOHKAN (TARIK GARIS) ---
         let matchRow = cleanRow.match(/^(.+?)\s*(?:<==>|<=>|<->)\s*(.+)$/);
         if (matchRow && !/^petunjuk/i.test(cleanRow)) {
           const cleanMath = (str) => str
@@ -4557,10 +4576,18 @@ async function exportDocument(format) {
             }
           }
 
+          const formatPdfMatch = (raw) => {
+            const m = String(raw || '').match(/^(\d+\.|[a-z][\.\)])\s+(.+)$/i);
+            if (m) {
+              return `<div style="display:flex; gap:6px; align-items:flex-start;"><span style="min-width:24px; flex-shrink:0;">${escapeHTML(m[1])}</span><span style="flex:1;">${formatMarkdown(escapeHTML(m[2]))}</span></div>`;
+            }
+            return formatMarkdown(escapeHTML(raw));
+          };
+
           let matchHtml = `<table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; table-layout: fixed; border: none !important; mso-border-alt: none; border-collapse: collapse; margin-top: 10px; margin-bottom: 18px;">`;
           matchItems.forEach(item => {
-            let leftTxt = formatMarkdown(escapeHTML(item.left));
-            let rightTxt = formatMarkdown(escapeHTML(item.right));
+            let leftTxt = formatPdfMatch(item.left);
+            let rightTxt = formatPdfMatch(item.right);
             matchHtml += `
               <tr style="page-break-inside: avoid;">
                 <td width="38%" style="width: 38%; border: none !important; mso-border-alt: none; padding: 12px 8px 12px 18px; font-size: 12pt; font-family: 'Times New Roman', Times, serif; vertical-align: middle; text-align: left; line-height: 1.4;">${leftTxt}</td>
@@ -4608,7 +4635,7 @@ async function exportDocument(format) {
           if (mcItems.length >= 2) {
             const maxLen = Math.max(...mcItems.map(item => item.text.replace(/\*\*/g, '').length));
             let cols = 1;
-            if (maxLen <= 18 && mcItems.length <= 4) cols = mcItems.length;
+           if (maxLen <= 12 && mcItems.length <= 4) cols = mcItems.length;
             else if (maxLen <= 42) cols = 2;
             else cols = 1;
 
